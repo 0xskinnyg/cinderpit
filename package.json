@@ -1,0 +1,16 @@
+{
+  "name": "cinderpit",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "dev": "pnpm --filter @cinderpit/web dev",
+    "build": "pnpm --filter @cinderpit/web build"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vitest": "3.2.4",
+    "vite": "7.1.12"
+  }
+}
