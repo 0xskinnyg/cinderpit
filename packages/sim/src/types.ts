@@ -1,0 +1,82 @@
+export const SPELLS = ["fireball", "lightning", "meteor", "blink", "boomerang", "gravity", "reflect"] as const;
+export type SpellId = (typeof SPELLS)[number];
+
+export interface Vec { x: number; y: number }
+
+export interface Input { move?: Vec; cast?: { spell: SpellId; x: number; y: number } }
+
+export interface Config {
+  seed: number;
+  dt: number;
+  moveSpeed: number;
+  bodyRadius: number;
+  maxHp: number;
+  kb: number;
+  friction: number;
+  lavaDps: number;
+  shrinkBase: number;
+  shrinkSpeed: number;
+  minRadius: number;
+  cooldownScale: number;
+  countdown: number;
+  winsToMatch: number;
+}
+
+export interface SpellDef { key: string; cd: number; range: number }
+
+export interface Warlock {
+  id: number; name: string; color: number; bot: boolean;
+  x: number; y: number; vx: number; vy: number;
+  dest: Vec | null;
+  hp: number; taken: number; alive: boolean;
+  cd: Record<SpellId, number>;
+  shield: number; stun: number; immortal: number;
+  lastHitBy: number; lastHitTick: number;
+  facing: number;
+  wins: number; kills: number;
+}
+
+export type MissileKind = "fireball" | "boomerang" | "orb";
+export interface Missile {
+  id: number; kind: MissileKind; owner: number;
+  x: number; y: number; vx: number; vy: number;
+  r: number; dmg: number; life: number;
+  tx: number; ty: number; returning: boolean; hitDone: boolean;
+}
+
+export type ZoneKind = "lightning" | "meteor" | "well";
+export interface Zone { id: number; kind: ZoneKind; owner: number; x: number; y: number; r: number; t: number; dur: number }
+
+export type GameEvent =
+  | { type: "cast"; spell: SpellId; by: number; x: number; y: number }
+  | { type: "hit"; target: number; by: number; dmg: number; x: number; y: number }
+  | { type: "blast"; x: number; y: number; r: number }
+  | { type: "reflect"; x: number; y: number }
+  | { type: "death"; id: number; by: number; lava: boolean }
+  | { type: "shrink"; radius: number }
+  | { type: "warn"; radius: number }
+  | { type: "round"; winner: number }
+  | { type: "match"; winner: number };
+
+export type Phase = "countdown" | "fight" | "over";
+
+export interface Game {
+  cfg: Config;
+  tick: number;
+  rng: number;
+  phase: Phase;
+  phaseT: number;
+  round: number;
+  winner: number;
+  matchWinner: number;
+  radius: number;
+  target: number;
+  shrinkT: number;
+  warned: boolean;
+  startPlayers: number;
+  nextId: number;
+  warlocks: Warlock[];
+  missiles: Missile[];
+  zones: Zone[];
+  events: GameEvent[];
+}

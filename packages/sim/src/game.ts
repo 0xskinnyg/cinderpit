@@ -1,0 +1,371 @@
+import {
+  SPELLS,
+  type Config, type Game, type Input, type Missile, type SpellDef, type SpellId, type Warlock, type Zone,
+} from "./types.js";
+
+export const SPELL_DEFS: Record<SpellId, SpellDef> = {
+  fireball: { key: "Q", cd: 4.8, range: 30 },
+  lightning: { key: "W", cd: 16, range: 14 },
+  meteor: { key: "E", cd: 20, range: 14 },
+  blink: { key: "R", cd: 16, range: 6 },
+  boomerang: { key: "T", cd: 20, range: 12 },
+  gravity: { key: "Y", cd: 21, range: 12 },
+  reflect: { key: "C", cd: 25, range: 0 },
+};
+
+export const DEFAULT_CONFIG: Config = {
+  seed: 1,
+  dt: 1 / 30,
+  moveSpeed: 2.6,
+  bodyRadius: 0.45,
+  maxHp: 100,
+  kb: 0.55,
+  friction: 2.2,
+  lavaDps: 18,
+  shrinkBase: 7,
+  shrinkSpeed: 0.6,
+  minRadius: 2.5,
+  cooldownScale: 0.6,
+  countdown: 3,
+  winsToMatch: 3,
+};
+
+export const PLAYER_COLORS = 8;
+const LAVA_CREDIT_SECONDS = 8;
+const ROUND_END_SECONDS = 3;
+
+function emptyCd(): Record<SpellId, number> {
+  const cd = {} as Record<SpellId, number>;
+  for (const s of SPELLS) cd[s] = 0;
+  return cd;
+}
+
+export interface PlayerSpec { name: string; bot?: boolean }
+
+export function startRadius(players: number): number {
+  return 9 + Math.sqrt(players);
+}
+
+export function createGame(players: PlayerSpec[], cfg: Partial<Config> = {}): Game {
+  const c: Config = { ...DEFAULT_CONFIG, ...cfg };
+  const g: Game = {
+    cfg: c, tick: 0, rng: c.seed >>> 0, phase: "countdown", phaseT: 0, round: 1,
+    winner: -1, matchWinner: -1,
+    radius: startRadius(players.length), target: startRadius(players.length),
+    shrinkT: 0, warned: false, startPlayers: players.length, nextId: 1,
+    warlocks: [], missiles: [], zones: [], events: [],
+  };
+  players.forEach((p, i) => {
+    g.warlocks.push({
+      id: i, name: p.name, color: i % PLAYER_COLORS, bot: !!p.bot,
+      x: 0, y: 0, vx: 0, vy: 0, dest: null, hp: c.maxHp, taken: 0, alive: true,
+      cd: emptyCd(), shield: 0, stun: 0, immortal: 0, lastHitBy: -1, lastHitTick: -1000,
+      facing: 0, wins: 0, kills: 0,
+    });
+  });
+  resetRound(g);
+  return g;
+}
+
+export function resetRound(g: Game): void {
+  const n = g.warlocks.length;
+  const r0 = startRadius(g.startPlayers);
+  g.radius = r0; g.target = r0; g.shrinkT = 0; g.warned = false;
+  g.missiles = []; g.zones = []; g.winner = -1;
+  g.phase = "countdown"; g.phaseT = 0;
+  g.warlocks.forEach((w, i) => {
+    const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+    w.x = Math.cos(a) * r0 * 0.6; w.y = Math.sin(a) * r0 * 0.6;
+    w.vx = 0; w.vy = 0; w.dest = null; w.hp = g.cfg.maxHp; w.taken = 0; w.alive = true;
+    w.cd = emptyCd(); w.shield = 0; w.stun = 0; w.immortal = 0;
+    w.lastHitBy = -1; w.lastHitTick = -1000; w.facing = a + Math.PI;
+  });
+}
+
+export function aliveWarlocks(g: Game): Warlock[] {
+  return g.warlocks.filter((w) => w.alive);
+}
+
+function nrm(dx: number, dy: number): [number, number] {
+  const d = Math.hypot(dx, dy);
+  return d < 1e-6 ? [1, 0] : [dx / d, dy / d];
+}
+
+/** Apply damage and knockback. Knockback grows with damage already taken. */
+export function damage(g: Game, t: Warlock, by: number, dmg: number, dx: number, dy: number, kbMul = 1): void {
+  if (!t.alive || t.immortal > 0) return;
+  const [ux, uy] = nrm(dx, dy);
+  const k = dmg * g.cfg.kb * kbMul * (1 + t.taken / 45);
+  t.vx += ux * k; t.vy += uy * k;
+  t.hp -= dmg; t.taken += dmg;
+  if (by !== t.id && by >= 0) { t.lastHitBy = by; t.lastHitTick = g.tick; }
+  g.events.push({ type: "hit", target: t.id, by, dmg, x: t.x, y: t.y });
+  if (t.hp <= 0) kill(g, t, by, false);
+}
+
+function kill(g: Game, t: Warlock, by: number, lava: boolean): void {
+  if (!t.alive) return;
+  t.alive = false; t.hp = 0;
+  const killer = g.warlocks.find((w) => w.id === by);
+  if (killer && killer.id !== t.id) killer.kills++;
+  g.events.push({ type: "death", id: t.id, by: killer && killer.id !== t.id ? killer.id : -1, lava });
+}
+
+function spawnMissile(g: Game, m: Omit<Missile, "id" | "returning" | "hitDone">): Missile {
+  const full: Missile = { ...m, id: g.nextId++, returning: false, hitDone: false };
+  g.missiles.push(full);
+  return full;
+}
+
+function spawnZone(g: Game, z: Omit<Zone, "id" | "t">): void {
+  g.zones.push({ ...z, id: g.nextId++, t: 0 });
+}
+
+export function castSpell(g: Game, w: Warlock, spell: SpellId, tx: number, ty: number): boolean {
+  if (!w.alive || w.stun > 0 || g.phase !== "fight") return false;
+  if (!(spell in SPELL_DEFS) || w.cd[spell] > 0) return false;
+  if (!Number.isFinite(tx) || !Number.isFinite(ty)) return false;
+  const def = SPELL_DEFS[spell];
+  const [ux, uy] = nrm(tx - w.x, ty - w.y);
+  const dist = Math.hypot(tx - w.x, ty - w.y);
+  const reach = Math.min(dist, def.range);
+  const px = w.x + ux * reach, py = w.y + uy * reach;
+  w.facing = Math.atan2(uy, ux);
+  w.cd[spell] = def.cd * g.cfg.cooldownScale;
+  g.events.push({ type: "cast", spell, by: w.id, x: px, y: py });
+  switch (spell) {
+    case "fireball":
+      spawnMissile(g, { kind: "fireball", owner: w.id, x: w.x + ux * 0.7, y: w.y + uy * 0.7, vx: ux * 11, vy: uy * 11, r: 0.4, dmg: 7, life: 1.6, tx: px, ty: py });
+      break;
+    case "lightning":
+      spawnZone(g, { kind: "lightning", owner: w.id, x: px, y: py, r: 1.1, dur: 0.55 });
+      break;
+    case "meteor":
+      spawnZone(g, { kind: "meteor", owner: w.id, x: px, y: py, r: 1.76, dur: 1.2 });
+      break;
+    case "blink":
+      w.x += ux * reach; w.y += uy * reach; w.vx *= 0.8; w.vy *= 0.8; w.dest = null;
+      break;
+    case "boomerang":
+      spawnMissile(g, { kind: "boomerang", owner: w.id, x: w.x + ux * 0.7, y: w.y + uy * 0.7, vx: ux * 9, vy: uy * 9, r: 0.45, dmg: 6.6, life: 6, tx: px, ty: py });
+      break;
+    case "gravity":
+      spawnMissile(g, { kind: "orb", owner: w.id, x: w.x + ux * 0.7, y: w.y + uy * 0.7, vx: ux * 6, vy: uy * 6, r: 0.3, dmg: 0, life: 4, tx: px, ty: py });
+      break;
+    case "reflect":
+      w.shield = 2.2;
+      break;
+  }
+  return true;
+}
+
+function applyInput(g: Game, w: Warlock, inp: Input | undefined): void {
+  if (!inp || !w.alive) return;
+  if (inp.move && Number.isFinite(inp.move.x) && Number.isFinite(inp.move.y) && w.stun <= 0) {
+    w.dest = { x: inp.move.x, y: inp.move.y };
+  }
+  if (inp.cast) castSpell(g, w, inp.cast.spell, inp.cast.x, inp.cast.y);
+}
+
+function blast(g: Game, x: number, y: number, r: number, owner: number, dmgAt: (d: number) => number, kbMul: number): void {
+  g.events.push({ type: "blast", x, y, r });
+  for (const t of g.warlocks) {
+    if (!t.alive || t.id === owner) continue;
+    const d = Math.hypot(t.x - x, t.y - y);
+    if (d <= r + g.cfg.bodyRadius) damage(g, t, owner, dmgAt(d), t.x - x, t.y - y, kbMul);
+  }
+}
+
+function stepMissiles(g: Game): void {
+  const dt = g.cfg.dt;
+  const keep: Missile[] = [];
+  for (const m of g.missiles) {
+    m.life -= dt;
+    if (m.life <= 0) continue;
+    let gone = false;
+    if (m.kind === "boomerang" && m.returning) {
+      const o = g.warlocks.find((w) => w.id === m.owner && w.alive);
+      if (!o) continue;
+      const [ux, uy] = nrm(o.x - m.x, o.y - m.y);
+      m.vx = ux * 10; m.vy = uy * 10;
+      if (Math.hypot(o.x - m.x, o.y - m.y) < 0.6) continue;
+    }
+    // gravity wells bend enemy missiles
+    for (const z of g.zones) {
+      if (z.kind !== "well" || z.owner === m.owner || m.kind === "orb") continue;
+      const d = Math.hypot(z.x - m.x, z.y - m.y);
+      if (d < z.r) { const [ux, uy] = nrm(z.x - m.x, z.y - m.y); m.vx += ux * 14 * dt; m.vy += uy * 14 * dt; }
+    }
+    m.x += m.vx * dt; m.y += m.vy * dt;
+    if (m.kind === "orb" && Math.hypot(m.tx - m.x, m.ty - m.y) < 0.35) {
+      spawnZone(g, { kind: "well", owner: m.owner, x: m.tx, y: m.ty, r: 3.2, dur: 2.4 });
+      continue;
+    }
+    if (m.kind === "boomerang" && !m.returning && Math.hypot(m.tx - m.x, m.ty - m.y) < 0.4) m.returning = true;
+    if (m.kind !== "orb") {
+      for (const t of g.warlocks) {
+        if (!t.alive || t.id === m.owner) continue;
+        if (Math.hypot(t.x - m.x, t.y - m.y) > m.r + g.cfg.bodyRadius) continue;
+        if (t.shield > 0) {
+          m.owner = t.id; m.vx = -m.vx; m.vy = -m.vy; m.returning = false; m.hitDone = false;
+          m.tx = m.x + m.vx * 1.2; m.ty = m.y + m.vy * 1.2; m.life = Math.max(m.life, 1.2);
+          g.events.push({ type: "reflect", x: m.x, y: m.y });
+          break;
+        }
+        if (m.kind === "boomerang") {
+          if (m.hitDone) continue;
+          m.hitDone = true; m.returning = true; t.stun = 0.8;
+        } else gone = true;
+        damage(g, t, m.owner, m.dmg, m.vx, m.vy);
+        break;
+      }
+    }
+    if (!gone) keep.push(m);
+  }
+  g.missiles = keep;
+}
+
+function stepZones(g: Game): void {
+  const dt = g.cfg.dt;
+  const keep: Zone[] = [];
+  for (const z of g.zones) {
+    z.t += dt;
+    if (z.kind === "well") {
+      for (const t of g.warlocks) {
+        if (!t.alive || t.id === z.owner) continue;
+        const d = Math.hypot(z.x - t.x, z.y - t.y);
+        if (d < z.r) {
+          const [ux, uy] = nrm(z.x - t.x, z.y - t.y);
+          t.vx += ux * 9 * dt; t.vy += uy * 9 * dt;
+          damage(g, t, z.owner, 0.3 * dt, 0, 0, 0);
+        }
+      }
+      if (z.t < z.dur) keep.push(z);
+      continue;
+    }
+    if (z.t < z.dur) { keep.push(z); continue; }
+    if (z.kind === "lightning") {
+      g.events.push({ type: "blast", x: z.x, y: z.y, r: z.r });
+      let best: Warlock | undefined; let bd = Infinity;
+      for (const t of g.warlocks) {
+        if (!t.alive || t.id === z.owner) continue;
+        const d = Math.hypot(t.x - z.x, t.y - z.y);
+        if (d <= z.r + g.cfg.bodyRadius && d < bd) { best = t; bd = d; }
+      }
+      if (best) {
+        const o = g.warlocks.find((w) => w.id === z.owner);
+        const fx = bd < 0.05 && o ? best.x - o.x : best.x - z.x;
+        const fy = bd < 0.05 && o ? best.y - o.y : best.y - z.y;
+        damage(g, best, z.owner, 7, fx, fy, 1.6);
+      }
+      // detonate fireballs caught in the strike
+      const rest: Missile[] = [];
+      for (const m of g.missiles) {
+        if (m.kind === "fireball" && Math.hypot(m.x - z.x, m.y - z.y) <= 1.4) blast(g, m.x, m.y, 1.9, m.owner, () => 5, 1);
+        else rest.push(m);
+      }
+      g.missiles = rest;
+    } else if (z.kind === "meteor") {
+      blast(g, z.x, z.y, z.r, z.owner, (d) => 6 + 5 * Math.max(0, 1 - d / z.r), 1.2);
+    }
+  }
+  g.zones = keep;
+}
+
+function stepMotion(g: Game): void {
+  const { dt, moveSpeed, friction, bodyRadius } = g.cfg;
+  const decay = Math.exp(-friction * dt);
+  for (const w of g.warlocks) {
+    if (!w.alive) continue;
+    if (w.stun <= 0 && w.dest) {
+      const dx = w.dest.x - w.x, dy = w.dest.y - w.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 0.08) w.dest = null;
+      else { const s = Math.min(moveSpeed * dt, d); w.x += (dx / d) * s; w.y += (dy / d) * s; w.facing = Math.atan2(dy, dx); }
+    }
+    w.x += w.vx * dt; w.y += w.vy * dt;
+    w.vx *= decay; w.vy *= decay;
+  }
+  const a = aliveWarlocks(g);
+  for (let i = 0; i < a.length; i++) {
+    for (let j = i + 1; j < a.length; j++) {
+      const p = a[i]!, q = a[j]!;
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d < bodyRadius * 2) {
+        const [ux, uy] = nrm(q.x - p.x, q.y - p.y);
+        const push = (bodyRadius * 2 - d) / 2;
+        p.x -= ux * push; p.y -= uy * push; q.x += ux * push; q.y += uy * push;
+      }
+    }
+  }
+}
+
+function stepArena(g: Game): void {
+  const { dt } = g.cfg;
+  const alive = aliveWarlocks(g).length;
+  g.shrinkT += dt;
+  const interval = g.cfg.shrinkBase * Math.sqrt(Math.max(1, alive));
+  if (g.target > g.cfg.minRadius) {
+    if (!g.warned && g.shrinkT >= interval - 3) { g.warned = true; g.events.push({ type: "warn", radius: Math.max(g.cfg.minRadius, g.target - 1) }); }
+    if (g.shrinkT >= interval) {
+      g.target = Math.max(g.cfg.minRadius, g.target - 1);
+      g.shrinkT = 0; g.warned = false;
+      g.events.push({ type: "shrink", radius: g.target });
+    }
+  }
+  if (g.radius > g.target) g.radius = Math.max(g.target, g.radius - g.cfg.shrinkSpeed * dt);
+  for (const w of g.warlocks) {
+    if (!w.alive) continue;
+    if (Math.hypot(w.x, w.y) > g.radius && w.immortal <= 0) {
+      w.hp -= g.cfg.lavaDps * dt;
+      if (w.hp <= 0) {
+        const credit = g.tick - w.lastHitTick <= LAVA_CREDIT_SECONDS / dt ? w.lastHitBy : -1;
+        kill(g, w, credit, true);
+      }
+    }
+  }
+}
+
+function checkRoundEnd(g: Game): void {
+  if (g.startPlayers < 2) return;
+  const a = aliveWarlocks(g);
+  if (a.length > 1) return;
+  g.phase = "over"; g.phaseT = 0;
+  const w = a[0];
+  g.winner = w ? w.id : -1;
+  if (w) {
+    w.wins++;
+    if (w.wins >= g.cfg.winsToMatch) { g.matchWinner = w.id; g.events.push({ type: "match", winner: w.id }); }
+  }
+  g.events.push({ type: "round", winner: g.winner });
+}
+
+/** Advance one fixed tick. Mutates and returns `g`. `inputs` is keyed by warlock id. */
+export function step(g: Game, inputs: Record<number, Input | undefined> = {}): Game {
+  const dt = g.cfg.dt;
+  g.events = [];
+  g.tick++;
+  g.phaseT += dt;
+  if (g.phase === "countdown") {
+    if (g.phaseT >= g.cfg.countdown) { g.phase = "fight"; g.phaseT = 0; g.shrinkT = 0; }
+    return g;
+  }
+  if (g.phase === "over") {
+    if (g.matchWinner < 0 && g.phaseT >= ROUND_END_SECONDS) { g.round++; resetRound(g); }
+    stepMotion(g);
+    return g;
+  }
+  for (const w of g.warlocks) applyInput(g, w, inputs[w.id]);
+  for (const w of g.warlocks) {
+    for (const s of SPELLS) w.cd[s] = Math.max(0, w.cd[s] - dt);
+    w.shield = Math.max(0, w.shield - dt);
+    w.stun = Math.max(0, w.stun - dt);
+    w.immortal = Math.max(0, w.immortal - dt);
+  }
+  stepMissiles(g);
+  stepZones(g);
+  stepMotion(g);
+  stepArena(g);
+  checkRoundEnd(g);
+  return g;
+}
