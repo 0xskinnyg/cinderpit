@@ -22,7 +22,7 @@ must pass, every guard has a test, no real network in tests (loopback 127.0.0.1 
   cooldowns, shield, stun, missiles, zones, arena radius, phase, scores) and `applySnapshot(game, snap)` that
   makes a client-side Game match it. Numbers are rounded to 3 decimals. Test: snapshot then apply on a fresh
   game gives equal render state; snapshot size for 6 warlocks and 20 missiles stays under 2 KB as JSON.
-- [ ] O3 `Room`: the server's game loop, pure (after: O1, O2)
+- [x] O3 `Room`: the server's game loop, pure (after: O1, O2)
   In new `apps/server` (workspace `@cinderpit/server`) add a pure `Room` class: players join and leave, a host
   starts, bots fill empty seats, `advance(nowMs)` runs the sim at a fixed 30 Hz catching up at most 5 ticks per
   call, inputs are queued per player and applied on the next tick. Output is a list of messages per player (no
