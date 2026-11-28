@@ -80,3 +80,23 @@ export interface Game {
   zones: Zone[];
   events: GameEvent[];
 }
+
+/**
+ * Compact wire snapshot (tuples, to stay under 2 KB for 6 warlocks and 20 missiles).
+ * warlock: [id, x, y, vx, vy, hp, alive 0|1, shield, stun, facing, wins, kills, ...cd in SPELLS order]
+ * missile: [id, kind index, owner, x, y, vx, vy, r]
+ * zone:    [id, kind index, owner, x, y, r, t, dur]
+ */
+export interface Snapshot {
+  tick: number;
+  phase: number;
+  phaseT: number;
+  round: number;
+  winner: number;
+  matchWinner: number;
+  radius: number;
+  target: number;
+  warlocks: number[][];
+  missiles: number[][];
+  zones: number[][];
+}
