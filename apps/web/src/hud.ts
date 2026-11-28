@@ -1,0 +1,99 @@
+import { SPELLS, SPELL_DEFS, type Game } from "@cinderpit/sim";
+import { TITLE } from "@cinderpit/render";
+import { COLS, ROWS, shrinkIn } from "./scene.js";
+import { PALETTE } from "./fx.js";
+
+export interface Screen {
+  put(col: number, row: number, s: string, color: string, alpha?: number): void;
+  center(row: number, s: string, color: string): void;
+  plate(col: number, row: number, w: number, h: number, alpha: number): void;
+  big(text: string, row: number, scale: number, color: string): void;
+}
+
+const SPELL_NAMES: Record<string, string> = {
+  fireball: "FIREBALL", lightning: "LIGHTNING", meteor: "METEOR", blink: "BLINK",
+  boomerang: "BOOMERANG", gravity: "DARK MATTER", reflect: "REFLECT",
+};
+
+const bar = (frac: number, n: number, on = "#", off = "-") => {
+  const k = Math.max(0, Math.min(n, Math.round(frac * n)));
+  return on.repeat(k) + off.repeat(n - k);
+};
+
+export function drawBoard(s: Screen, g: Game, me: number): void {
+  s.plate(0, 0, 23, 2 + g.warlocks.length * 3, 0.55);
+  s.put(1, 1, `ROUND ${g.round}  first to ${g.cfg.winsToMatch}`, "#ffd9a0");
+  g.warlocks.forEach((w, i) => {
+    const r = 3 + i * 3;
+    const col = w.alive ? PALETTE[w.color]! : "#6a5a50";
+    s.put(1, r, `${w.id === me ? ">" : " "}${w.name.slice(0, 9).padEnd(9)} W${w.wins} K${w.kills}`, col);
+    s.put(2, r + 1, w.alive ? `[${bar(w.hp / g.cfg.maxHp, 10)}]` : "  fallen  ", w.alive ? (w.hp < 30 ? "#ff5040" : "#9fe08a") : "#6a5a50");
+  });
+}
+
+export function drawSpells(s: Screen, g: Game, me: number): void {
+  const w = g.warlocks.find((v) => v.id === me);
+  if (!w) return;
+  const slot = 18, x0 = Math.floor((COLS - SPELLS.length * slot) / 2);
+  s.plate(x0 - 1, ROWS - 5, SPELLS.length * slot + 2, 4, 0.6);
+  SPELLS.forEach((sp, i) => {
+    const d = SPELL_DEFS[sp];
+    const total = d.cd * g.cfg.cooldownScale, left = w.cd[sp];
+    const ready = left <= 0;
+    const col = ready ? "#ffe9a8" : "#8a7a68";
+    s.put(x0 + i * slot, ROWS - 4, `[${d.key}] ${SPELL_NAMES[sp]}`, col);
+    s.put(x0 + i * slot, ROWS - 3, bar(1 - left / total, 12, "=", "."), ready ? "#ff9a3c" : "#6d5648");
+    if (!ready) s.put(x0 + i * slot + 13, ROWS - 3, left.toFixed(1), "#b8a090");
+  });
+}
+
+export function drawTop(s: Screen, g: Game): void {
+  const left = shrinkIn(g);
+  const alive = g.warlocks.filter((w) => w.alive).length;
+  let line = `ALIVE ${alive}   ARENA ${g.radius.toFixed(1)}`;
+  if (g.phase === "fight") line += left < 0 ? "   FINAL RING" : `   SHRINK IN ${Math.ceil(left)}s`;
+  s.plate(Math.floor((COLS - line.length) / 2) - 1, 0, line.length + 2, 2, 0.55);
+  s.center(1, line, left >= 0 && left < 3 && g.phase === "fight" ? "#ff6a50" : "#ffd9a0");
+  if (g.phase === "fight" && left >= 0 && left < 3 && Math.floor(g.tick / 6) % 2 === 0) s.center(3, "!! THE EDGE IS CRUMBLING !!", "#ff5a40");
+}
+
+export function drawBanner(s: Screen, g: Game, me: number): void {
+  if (g.phase === "countdown") {
+    const n = Math.ceil(g.cfg.countdown - g.phaseT);
+    s.big(String(Math.max(1, n)), ROWS / 2 - 2, 6, "#ffe08a");
+    s.center(ROWS / 2 + 4, `ROUND ${g.round}`, "#ffd9a0");
+  } else if (g.phase === "fight" && g.phaseT < 0.9) {
+    s.big("FIGHT!", ROWS / 2 - 2, 5, "#ff7a3a");
+  } else if (g.phase === "over") {
+    const w = g.warlocks.find((v) => v.id === g.winner);
+    if (g.matchWinner >= 0) {
+      const won = g.matchWinner === me;
+      s.big(me < 0 ? `${w?.name ?? "?"} WINS` : won ? "VICTORY" : "DEFEAT", ROWS / 2 - 3, 6, won || me < 0 ? "#ffe08a" : "#ff5a40");
+      s.center(ROWS / 2 + 4, "[ENTER] play again    [ESC] menu", "#ffd9a0");
+    } else {
+      s.big(w ? `${w.name.toUpperCase()} WINS THE ROUND` : "NO SURVIVORS", ROWS / 2 - 3, 3, w ? PALETTE[w.color]! : "#ff5a40");
+    }
+  }
+}
+
+const TITLE_COLORS = ["#fff2b0", "#ffd45a", "#ffa030", "#ff7020", "#e04010", "#b02808"];
+
+export function drawMenu(s: Screen, players: number, level: number, t: number): void {
+  const x0 = Math.floor((COLS - 66) / 2);
+  s.plate(x0 - 12, 6, 90, 34, 0.9);
+  TITLE.forEach((ln, i) => s.put(x0, 8 + i, ln, TITLE_COLORS[i]!));
+  s.center(15, "~  last warlock standing  ~", "#ffb070");
+  s.center(18, "Knock them into the lava. The ground shrinks. Hit hard, then hit harder.", "#e8d4c0");
+  const lv = ["EASY", "NORMAL", "HARD"][level]!;
+  s.center(22, Math.floor(t * 2) % 2 ? "[ ENTER ]  P L A Y" : "  ENTER   P L A Y", "#ffe08a");
+  s.center(24, `[2-6] warlocks: ${players}      [D] bots: ${lv}`, "#c8b4a0");
+  s.center(27, "RIGHT-CLICK move     Q W E R T Y C cast toward the cursor     LEFT-CLICK fireball", "#c8b4a0");
+  const rows = [
+    "Q FIREBALL  fast shot            W LIGHTNING  telegraphed strike, pops fireballs",
+    "E METEOR    big area blast       R BLINK      short teleport, trims knockback",
+    "T BOOMERANG stuns on hit         Y DARK MATTER  pulls foes and missiles inward",
+    "C REFLECT   throws missiles back at the sender",
+  ];
+  rows.forEach((r, i) => s.put(x0 - 1, 30 + i, r, "#a89684"));
+  s.center(36, "The more damage they have taken, the farther they fly.", "#ff9a5a");
+}

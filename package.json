@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -b",
+    "typecheck": "tsc -p packages/sim && tsc -p packages/render && tsc -p apps/web",
     "test": "vitest run",
     "dev": "pnpm --filter @cinderpit/web dev",
     "build": "pnpm --filter @cinderpit/web build"

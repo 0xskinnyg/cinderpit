@@ -18,6 +18,15 @@ importers:
         specifier: 3.2.4
         version: 3.2.4
 
+  apps/web:
+    dependencies:
+      '@cinderpit/render':
+        specifier: workspace:*
+        version: link:../../packages/render
+      '@cinderpit/sim':
+        specifier: workspace:*
+        version: link:../../packages/sim
+
   packages/render: {}
 
   packages/sim: {}
