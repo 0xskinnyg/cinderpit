@@ -1,4 +1,4 @@
-import { asciify } from "@cinderpit/render";
+import { asciify, warlockCells, type Cells } from "@cinderpit/render";
 import { botInput, createBrain, createGame, step, SPELL_DEFS, SPELLS, type Brain, type Game, type Input, type SpellId } from "@cinderpit/sim";
 import { Fx, PALETTE } from "./fx.js";
 import { drawBanner, drawBoard, drawMenu, drawSpells, drawTop, type Screen } from "./hud.js";
@@ -56,6 +56,7 @@ let pendingCast: Input["cast"] | null = null;
 let moveHeld = false, fast = false;
 const held = new Set<string>();
 let wasMoving = false;
+let helpT = 0;
 const mouse = { x: 0, y: 0, col: COLS / 2, row: ROWS / 2 };
 
 function updateMouse(e: MouseEvent): void {
@@ -67,34 +68,38 @@ function updateMouse(e: MouseEvent): void {
   if (moveHeld && mode === "play") pendingMove = { x: mouse.x, y: mouse.y };
 }
 canvas.addEventListener("mousemove", updateMouse);
-canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); updateMouse(e); if (mode === "play") pendingMove = { x: mouse.x, y: mouse.y }; });
 canvas.addEventListener("mousedown", (e) => {
   updateMouse(e);
   if (mode !== "play") return;
-  if (e.button === 2) { moveHeld = true; pendingMove = { x: mouse.x, y: mouse.y }; }
+  if (e.button === 2 || (e.button === 0 && e.ctrlKey)) { moveHeld = true; pendingMove = { x: mouse.x, y: mouse.y }; }
   else if (e.button === 0) pendingCast = { spell: "fireball", x: mouse.x, y: mouse.y };
 });
-addEventListener("mouseup", (e) => { if (e.button === 2) moveHeld = false; });
+addEventListener("mouseup", () => { moveHeld = false; });
+const MOVE_CODES: Record<string, string> = { KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", ArrowUp: "w", ArrowLeft: "a", ArrowDown: "s", ArrowRight: "d" };
 addEventListener("keydown", (e) => {
+  if (e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
-  if (k === " ") { fast = true; e.preventDefault(); return; }
-  if (mode === "play" && "wasd".includes(k) && k.length === 1) { held.add(k); return; }
+  if (e.code === "Space") { fast = true; e.preventDefault(); return; }
+  const mv = MOVE_CODES[e.code];
+  if (mode === "play" && mv) { held.add(mv); e.preventDefault(); return; }
   if (mode === "menu") {
-    if (k === "enter") { newGame(true); mode = "play"; }
-    else if (k >= "2" && k <= "6") { players = Number(k); newGame(false); }
-    else if (k === "d") { level = ((level + 1) % 3) as 0 | 1 | 2; newGame(false); }
+    if (e.code === "Enter" || e.code === "NumpadEnter") { newGame(true); mode = "play"; helpT = 8; }
+    else if (/^(Digit|Numpad)[2-6]$/.test(e.code)) { players = Number(e.code.slice(-1)); newGame(false); }
+    else if (e.code === "KeyD") { level = ((level + 1) % 3) as 0 | 1 | 2; newGame(false); }
     return;
   }
-  if (k === "escape") { mode = "menu"; newGame(false); return; }
-  if (k === "enter" && game.matchWinner >= 0) { newGame(true); return; }
-  const sp = KEYS[k];
-  if (sp) pendingCast = { spell: sp, x: mouse.x, y: mouse.y };
+  if (e.code === "Escape") { mode = "menu"; newGame(false); return; }
+  if ((e.code === "Enter" || e.code === "NumpadEnter") && game.matchWinner >= 0) { newGame(true); helpT = 8; return; }
+  const sp = e.code.startsWith("Key") ? KEYS[e.code.slice(3).toLowerCase()] : KEYS[k];
+  if (sp) { pendingCast = { spell: sp, x: mouse.x, y: mouse.y }; e.preventDefault(); }
 });
-addEventListener("keyup", (e) => { if (e.key === " ") fast = false; held.delete(e.key.toLowerCase()); });
+addEventListener("keyup", (e) => { if (e.code === "Space") fast = false; const mv = MOVE_CODES[e.code]; if (mv) held.delete(mv); });
 addEventListener("blur", () => held.clear());
 
 // ---------- simulation loop ----------
 let acc = 0;
+const hurtUntil = new Map<number, number>();
 function tickOnce(): void {
   const inputs: Record<number, Input> = {};
   for (const w of game.warlocks) {
@@ -112,6 +117,7 @@ function tickOnce(): void {
     pendingMove = null; pendingCast = null;
   }
   step(game, inputs);
+  for (const e of game.events) if (e.type === "hit" && e.dmg >= 1) hurtUntil.set(e.target, performance.now() + 140);
   fx.events(game, game.events);
 }
 
@@ -136,26 +142,55 @@ const screen: Screen = {
   },
 };
 
-const mirror = (r: string) => [...r].reverse().map((c) => ({ "/": "\\", "\\": "/", "(": ")", ")": "(" } as Record<string, string>)[c] ?? c).join("");
-const SPRITE = ["   /\\   ", "  /__\\ *", "  (oo) |", " /|%%|\\|", "/_|%%|_|"];
-const SKIN = "#f2d9b4", STAFF = "#b8864a";
-function drawWarlock(w: Game["warlocks"][number], col: number, row: number, color: string, f: number): void {
+const SPRITE_K = 0.55;
+const spriteCache = new Map<string, Cells>();
+function spriteFor(left: boolean, f: number, shield: boolean, stun: boolean, hurt: boolean): Cells {
+  const key = `${+left}${f}${+shield}${+stun}${+hurt}`;
+  let c = spriteCache.get(key);
+  if (!c) { c = warlockCells({ left, frame: f, shield, stun, hurt }); spriteCache.set(key, c); }
+  return c;
+}
+function shade(hex: string, k: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const q = (v: number) => Math.max(0, Math.min(255, Math.round(v * k)));
+  return `rgb(${q((n >> 16) & 255)},${q((n >> 8) & 255)},${q(n & 255)})`;
+}
+function layerColor(l: number, color: string, f: number): string {
+  switch (l) {
+    case 1: return shade(color, 0.62);            // robe
+    case 2: return shade(color, 1.0);             // hat
+    case 3: return "#e2dccf";                     // beard
+    case 4: return "#b89a78";                     // face
+    case 5: return "#fff27a";                     // eyes
+    case 6: return "#a87848";                     // staff
+    case 7: return f % 2 ? "#ffd060" : "#ff9a3c"; // orb
+    case 8: return "#6fe0ff";                     // magic
+    case 9: return "#8ff0ff";                     // shield
+    case 10: return "#fff27a";                    // stun stars
+    case 11: return "#e8c860";                    // trim
+    default: return color;
+  }
+}
+/** Draw one warlock as a braille blackwork figure at a finer grid than the main picture. */
+function drawWarlock(w: Game["warlocks"][number], cx: number, cy: number, color: string, f: number, hurt: boolean): { top: number; bottom: number } {
   const left = Math.cos(w.facing) < 0;
-  const tint = w.shield > 0 ? "#8ff0ff" : color;
-  SPRITE.forEach((r0, ri) => {
-    let r = left ? mirror(r0) : r0;
-    if (ri === 2) r = r.replace("oo", w.stun > 0 ? "xx" : w.hp < 30 ? "@@" : "><").replace("><", Math.sin(w.facing) < -0.5 ? "''" : "><");
-    for (let ci = 0; ci < r.length; ci++) {
-      const c = r[ci]!;
-      if (c === " ") continue;
-      const staffCol = left ? 0 : 7;
-      let fill = tint;
-      if (ci === staffCol && c === "*") fill = f % 8 < 4 ? "#ffd860" : "#ff9a3c";
-      else if (ci === staffCol) fill = STAFF;
-      else if (ri === 2 && ci >= 3 && ci <= 4) fill = SKIN;
-      screen.put(col + ci, row + ri, c, fill);
+  const sp = spriteFor(left, f % 4, w.shield > 0, w.stun > 0, hurt);
+  const k = SPRITE_K, cwk = cw * k, chk = chh * k;
+  const ox = (cx + 0.5) * cw - (sp.cols * cwk) / 2;
+  const oy = (cy + 1.4) * chh - sp.rows * chk;
+  ctx.fillStyle = "rgba(6,3,2,0.6)";
+  for (let r = 0; r < sp.rows; r++) for (let c = 0; c < sp.cols; c++) if (sp.layers[r]![c]) ctx.fillRect(ox + (c - 0.3) * cwk, oy + (r - 0.3) * chk, cwk * 1.6, chk * 1.6);
+  ctx.font = `bold ${fs * k}px ${FONT}`;
+  for (let r = 0; r < sp.rows; r++) {
+    for (let c = 0; c < sp.cols; c++) {
+      const l = sp.layers[r]![c]!;
+      if (!l) continue;
+      ctx.fillStyle = hurt ? "#ffffff" : layerColor(l, color, f);
+      ctx.fillText(sp.chars[r]![c]!, ox + (c + 0.5) * cwk, oy + (r + 0.5) * chk);
     }
-  });
+  }
+  ctx.font = `${fs}px ${FONT}`;
+  return { top: Math.floor(oy / chh), bottom: Math.ceil((oy + sp.rows * chk) / chh) };
 }
 
 let frame = 0;
@@ -189,22 +224,25 @@ function render(t: number): void {
   }
   ctx.globalAlpha = 1;
 
-  // warlock sprites
-  for (const w of game.warlocks) {
-    if (!w.alive) continue;
+  // warlock sprites, back to front
+  const order = [...game.warlocks].filter((w) => w.alive).sort((p, q) => p.y - q.y);
+  for (const w of order) {
     const col = Math.round(toCellX(view, w.x)), row = Math.round(toCellY(view, w.y));
     const color = PALETTE[w.color]!;
-    screen.plate(col - 5, row - 3, 10, 7, 0.72);
+    const hurt = (hurtUntil.get(w.id) ?? 0) > performance.now();
+    const ext = drawWarlock(w, col, row, color, Math.floor(frame / 6), hurt);
     const nm = (w.id === me ? ">" : "") + w.name.slice(0, 8);
-    screen.put(col - Math.floor(nm.length / 2), row - 3, nm, w.id === me ? "#ffffff" : color);
-    drawWarlock(w, col - 4, row - 2, color, frame);
+    screen.plate(col - Math.floor(nm.length / 2) - 1, ext.top - 1, nm.length + 2, 1, 0.6);
+    screen.put(col - Math.floor(nm.length / 2), ext.top - 1, nm, w.id === me ? "#ffffff" : color);
     const hp = w.hp / game.cfg.maxHp, k = Math.max(0, Math.ceil(hp * 8));
-    screen.put(col - 5, row + 3, `[${"#".repeat(k)}${"-".repeat(8 - k)}]`, hp < 0.3 ? "#ff5040" : "#9fe08a");
+    screen.plate(col - 5, row + 2, 10, 1, 0.6);
+    screen.put(col - 5, row + 2, `[${"#".repeat(k)}${"-".repeat(8 - k)}]`, hp < 0.3 ? "#ff5040" : "#9fe08a");
   }
 
   if (mode === "menu") drawMenu(screen, players, level, t);
   else {
     drawBoard(screen, game, me); drawTop(screen, game); drawSpells(screen, game, me); drawBanner(screen, game, me);
+    if (helpT > 0) screen.center(ROWS - 7, "MOVE: WASD / arrows / right-click     CAST: Q F E R T Y C toward the cursor     LEFT-CLICK: fireball", "#ffe9a8");
     const mw = game.warlocks.find((w) => w.id === me);
     if (mw && !mw.alive && game.phase === "fight") screen.center(5, "YOU FELL - spectating (hold SPACE to fast-forward)", "#ff9a6a");
     if (mw?.dest) screen.put(Math.round(toCellX(view, mw.dest.x)), Math.round(toCellY(view, mw.dest.y)), "x", "#ffffff", 0.7);
@@ -223,6 +261,7 @@ function loop(now: number): void {
   while (acc >= game.cfg.dt) { tickOnce(); acc -= game.cfg.dt; }
   if (mode === "menu" && game.matchWinner >= 0) { demoWait += dt; if (demoWait > 4) newGame(false); }
   fx.update(dt, game);
+  if (helpT > 0 && game.phase === "fight") helpT -= dt;
   render(now / 1000);
   requestAnimationFrame(loop);
 }
