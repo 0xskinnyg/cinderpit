@@ -9,7 +9,7 @@ must pass, every guard has a test, no real network in tests (loopback 127.0.0.1 
 
 ## Priority now: online PvP in production (SPEC section 7)
 
-- [ ] O1 `packages/protocol`: the wire messages
+- [x] O1 `packages/protocol`: the wire messages
   New workspace package `@cinderpit/protocol` (no I/O). zod schemas and inferred types for client to server
   `hello {name, token?}`, `create`, `join {code}`, `quickplay`, `ready`, `input {seq, move?, cast?}`, `ping {t}`,
   and server to client `welcome {id, token}`, `lobby {code, players[], host}`, `start {seed, cfg, players[]}`,
