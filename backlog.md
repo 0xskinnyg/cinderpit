@@ -76,6 +76,11 @@ must pass, every guard has a test, no real network in tests (loopback 127.0.0.1 
   for 60 s, then prints tick-time p50/p99, bytes per second per player and dropped inputs. Add the measured
   numbers to `docs/DEPLOY.md` as the capacity guideline. The script is not part of `pnpm test`.
 
+- [ ] D1 CI on every push (after: O1)
+  Add `.github/workflows/ci.yml`: on push and pull request, Node 22, pnpm, `pnpm install --frozen-lockfile`,
+  `pnpm typecheck`, `pnpm test`, `pnpm build`. Cache the pnpm store. No secrets, no deploy step: Vercel's GitHub
+  integration deploys the web client, and the server deploy is O11.
+
 ## After online
 
 - [ ] G1 Between-round shop with gold and items (armour, boots, ring)
