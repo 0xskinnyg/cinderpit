@@ -107,6 +107,35 @@ Online PvP is the next milestone and ships before more content.
 - Match records (seed, config, inputs) can be written for replay and for debugging cheating reports.
 - Capacity target: 100 concurrent rooms (400 players) per small instance; measured numbers go in `docs/DEPLOY.md`.
 
+### 7.4 On-chain PvP on Solana (PRIORITY, devnet first)
+
+Goal: a playable wagered multiplayer match on a local validator and on Solana devnet (testnet also works) soon.
+Test SOL only: `solana airdrop` / `requestAirdrop` funds every wallet. Mainnet is out of scope until the owner says so.
+
+- **Trust model.** The game stays off-chain: the authoritative 30 Hz server (7.1) plays the match. The chain does
+  what it is good at: holds the entry fees in escrow and pays the winner. It never simulates the game.
+- **Stack.** Everything is TypeScript strict on pnpm, like the rest of the repo, with `@solana/web3.js` 1.x and
+  vitest. The one exception is the program itself: Solana programs are Rust (Anchor), in `apps/chain`.
+- **Program (`apps/chain`).** `Config` account (settle authority, fee in basis points capped at 500, treasury).
+  `Match` PDA seeded `["match", match_id]`: stake in lamports, 2 to 6 players, state Open, Locked, Settled or
+  Cancelled, a settle deadline, a result hash. Instructions: `create_match`, `join_match`, `leave_match` (before
+  lock), `lock_match`, `settle(winner, result_hash)` signed by the authority only, `refund` (anyone, after the
+  deadline if not settled). Invariants: exact stake, no double join, winner is a member, settle once, lamports
+  conserved (pot = payout + fee), accounts closed after payout. Program tests run in-process (litesvm or
+  program-test), never against a network.
+- **TypeScript client (`packages/chain`, no I/O).** PDA derivation, instruction builders, account decoders, pot and
+  fee math in `bigint`, the cluster allowlist. Mainnet is refused in code: only `localnet`, `devnet`, `testnet`.
+- **Server.** A `Settler` interface (fake in tests, web3.js in production) lets the server open and settle matches.
+  A paid room starts only when every seat has deposited on chain. Wallet binding: the player signs a server nonce
+  (ed25519), and the session token is tied to that public key. Free rooms keep working with no wallet.
+- **Web client.** Wallet Standard adapter (Phantom, Solflare) plus a built-in dev wallet with an airdrop button for
+  devnet. `VITE_SOLANA_CLUSTER` defaults to `localnet`. Menu gets Wagered Room: stake, deposit status, explorer link.
+- **Keys.** No keypair is ever committed or logged (`.gitignore` and a test). The settle authority key comes from
+  `SETTLE_KEYPAIR_PATH`; it holds no funds beyond fees. Live scripts (airdrop, devnet end to end) live in
+  `apps/chain/scripts/` and are not part of `pnpm test`.
+- **Done when.** Two browsers on a local validator each deposit, play a match to the end, and the winner's balance
+  rises by the pot minus the fee. The same flow works on devnet with `docs/SOLANA.md` as the runbook.
+
 ## 8. Progression and economy (post-slice)
 
 Between rounds: shop with gold (see 2). Spell upgrades up to level 6 (+damage, −cooldown, per the map tables), armour/boots/ring items. Second spell mode per slot. Ultimate on F.
@@ -134,6 +163,7 @@ Open the page, press Play, fight 3 bots on a shrinking lava disc with all 7 spel
 - **M1** sim + bots + tests.
 - **M2** Asciimage renderer + web client → playable solo. *(this drop)*
 - **M3 (now)** online PvP in production: protocol, server, client netcode, lobby, hardening, deploy. See `backlog.md` O1 to O13.
+- **M3b (now)** on-chain PvP on Solana devnet and local validator (7.4). See `backlog.md` C1 to C10.
 - **M4** shop, upgrades, second spell modes, ultimates.
 - **M5** audio, menus, settings, replays.
 - **M6** Steam shell, achievements, playtest, balance.
