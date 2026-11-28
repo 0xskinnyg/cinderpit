@@ -1,0 +1,171 @@
+import { botInput, createBrain, createGame, snapshot, step, SPELLS } from "@cinderpit/sim";
+import type { Brain, Game, Input, PlayerSpec, Snapshot } from "@cinderpit/sim";
+import type { ServerMessage } from "@cinderpit/protocol";
+
+export const TICK_HZ = 30;
+export const TICK_MS = 1000 / TICK_HZ;
+export const MAX_CATCHUP_TICKS = 5;
+
+type PlayerInfo = { id: number; name: string; color?: number; bot?: boolean };
+type Member = { id: number; name: string; warlock: number; seq: number; pending: Input | null };
+
+export interface RoomOptions {
+  seed: number;
+  /** Total seats (humans + bots) once the match starts. */
+  seats?: number;
+  code?: string;
+}
+
+const MISSILE_KINDS = ["fireball", "boomerang", "orb"] as const;
+const ZONE_KINDS = ["lightning", "meteor", "well"] as const;
+
+/** The server's game loop. Pure: no sockets, clock or randomness; the caller passes `nowMs`. */
+export class Room {
+  readonly seed: number;
+  readonly seats: number;
+  readonly code: string;
+  game: Game | null = null;
+  private members: Member[] = [];
+  private hostId = -1;
+  private brains = new Map<number, Brain>();
+  private outbox = new Map<number, ServerMessage[]>();
+  private lastMs: number | null = null;
+  private acc = 0;
+  private ended = false;
+
+  constructor(opts: RoomOptions) {
+    this.seed = opts.seed;
+    this.seats = opts.seats ?? 4;
+    this.code = opts.code ?? "ROOM";
+  }
+
+  get started(): boolean { return this.game !== null; }
+  get host(): number { return this.hostId; }
+  get playerIds(): number[] { return this.members.map((m) => m.id); }
+
+  private send(id: number, m: ServerMessage): void {
+    const l = this.outbox.get(id);
+    if (l) l.push(m); else this.outbox.set(id, [m]);
+  }
+
+  private infos(): PlayerInfo[] {
+    return this.members.map((m, i) => ({ id: m.id, name: m.name, color: i }));
+  }
+
+  private broadcastLobby(): void {
+    const msg: ServerMessage = { type: "lobby", code: this.code, players: this.infos(), host: this.hostId };
+    for (const m of this.members) this.send(m.id, msg);
+  }
+
+  /** Add a player before the match starts. The first joiner is the host. */
+  join(playerId: number, name: string): boolean {
+    if (this.started || this.members.length >= this.seats || this.members.some((m) => m.id === playerId)) return false;
+    this.members.push({ id: playerId, name, warlock: -1, seq: 0, pending: null });
+    if (this.hostId < 0) this.hostId = playerId;
+    this.send(playerId, { type: "welcome", id: playerId, token: "" });
+    this.broadcastLobby();
+    return true;
+  }
+
+  /** Remove a player. Before start this frees the seat; after start the warlock simply stops getting input. */
+  leave(playerId: number): void {
+    const i = this.members.findIndex((m) => m.id === playerId);
+    if (i < 0) return;
+    this.members.splice(i, 1);
+    this.outbox.delete(playerId);
+    if (this.hostId === playerId) this.hostId = this.members[0]?.id ?? -1;
+    if (!this.started) this.broadcastLobby();
+  }
+
+  /** Host only. Fills empty seats with bots and creates the game. */
+  start(playerId: number): boolean {
+    if (this.started) return false;
+    if (playerId !== this.hostId) {
+      this.send(playerId, { type: "error", code: "not_host", message: "only the host can start" });
+      return false;
+    }
+    const specs: PlayerSpec[] = this.members.map((m) => ({ name: m.name }));
+    const botCount = Math.max(0, this.seats - specs.length);
+    for (let b = 0; b < botCount; b++) specs.push({ name: `Bot ${b + 1}`, bot: true });
+    const g = createGame(specs, { seed: this.seed });
+    this.game = g;
+    this.members.forEach((m, i) => { m.warlock = i; });
+    for (let i = this.members.length; i < g.warlocks.length; i++) this.brains.set(i, createBrain(this.seed, i));
+    const players: PlayerInfo[] = g.warlocks.map((w) => {
+      const m = this.members.find((x) => x.warlock === w.id);
+      return m ? { id: w.id, name: w.name, color: w.color } : { id: w.id, name: w.name, color: w.color, bot: true };
+    });
+    const cfg: Record<string, number> = {};
+    for (const [k, v] of Object.entries(g.cfg)) if (typeof v === "number") cfg[k] = v;
+    for (const m of this.members) this.send(m.id, { type: "start", seed: this.seed, cfg, players });
+    return true;
+  }
+
+  /** Store the latest input for a player; it is applied on the next tick. */
+  queueInput(playerId: number, seq: number, input: Input): void {
+    const m = this.members.find((x) => x.id === playerId);
+    if (!m || !this.started) return;
+    m.seq = seq;
+    m.pending = input;
+  }
+
+  /** Messages produced outside a tick (lobby, start, errors), without running the sim. */
+  drain(): Map<number, ServerMessage[]> {
+    const out = this.outbox;
+    this.outbox = new Map();
+    return out;
+  }
+
+  /** Run as many 30 Hz ticks as `nowMs` allows, at most MAX_CATCHUP_TICKS. */
+  advance(nowMs: number): Map<number, ServerMessage[]> {
+    const g = this.game;
+    if (g) {
+      if (this.lastMs === null) this.lastMs = nowMs;
+      this.acc += Math.max(0, nowMs - this.lastMs);
+      this.lastMs = nowMs;
+      let n = Math.min(Math.floor(this.acc / TICK_MS + 1e-9), MAX_CATCHUP_TICKS);
+      this.acc -= n * TICK_MS;
+      if (this.acc >= TICK_MS) this.acc = 0; // stalled past the cap: drop the backlog
+      for (; n > 0; n--) this.tick(g);
+    }
+    return this.drain();
+  }
+
+  private tick(g: Game): void {
+    const inputs: Record<number, Input | undefined> = {};
+    for (const m of this.members) {
+      if (m.pending) inputs[m.warlock] = m.pending;
+      m.pending = null;
+    }
+    for (const [id, brain] of this.brains) inputs[id] = botInput(g, id, brain);
+    step(g, inputs);
+    const snap = snapshot(g);
+    for (const m of this.members) {
+      this.send(m.id, toSnapMessage(snap, m.seq));
+      if (g.events.length > 0) this.send(m.id, { type: "events", tick: g.tick, events: g.events });
+      if (g.matchWinner >= 0 && !this.ended) this.send(m.id, { type: "end", winner: g.matchWinner });
+    }
+    if (g.matchWinner >= 0) this.ended = true;
+  }
+}
+
+function toSnapMessage(s: Snapshot, ack: number): ServerMessage {
+  return {
+    type: "snap", tick: s.tick, ack,
+    warlocks: s.warlocks.map((t) => {
+      const cd: Record<string, number> = {};
+      SPELLS.forEach((sp, i) => { cd[sp] = t[12 + i]!; });
+      return {
+        id: t[0]!, x: t[1]!, y: t[2]!, vx: t[3]!, vy: t[4]!, hp: t[5]!, alive: t[6] === 1,
+        shield: t[7]!, stun: t[8]!, facing: t[9]!, cd,
+      };
+    }),
+    missiles: s.missiles.map((t) => ({
+      id: t[0]!, kind: MISSILE_KINDS[t[1]!] ?? "fireball", owner: t[2]!, x: t[3]!, y: t[4]!, vx: t[5]!, vy: t[6]!, r: t[7]!,
+    })),
+    zones: s.zones.map((t) => ({
+      id: t[0]!, kind: ZONE_KINDS[t[1]!] ?? "lightning", owner: t[2]!, x: t[3]!, y: t[4]!, r: t[5]!, t: t[6]!, dur: t[7]!,
+    })),
+    arena: { radius: s.radius, target: s.target },
+  };
+}
