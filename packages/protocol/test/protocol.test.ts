@@ -66,7 +66,6 @@ describe("protocol codec", () => {
     const r = decode(big);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error.code).toBe("too_large");
-    // 2000 two-byte chars = 4000 bytes of payload + overhead > 4096? use 3-byte chars to be sure.
     const multi = `{"type":"hello","name":"${"€".repeat(1400)}"}`;
     expect(multi.length).toBeLessThan(MAX_MESSAGE_BYTES);
     const m = decode(multi);
@@ -84,10 +83,23 @@ describe("protocol codec", () => {
     if (!r.ok) expect(r.error.code).toBe("too_large");
   });
 
-  it("accepts a message exactly at the limit", () => {
-    const base = '{"type":"hello","name":"';
-    const text = `${base}${"a".repeat(4)}"}`;
-    expect(decode(text).ok).toBe(true);
+  it("accepts exactly 4096 bytes and rejects 4097", () => {
+    const base = '{"type":"ping","t":1}';
+    const at = base + " ".repeat(MAX_MESSAGE_BYTES - base.length);
+    expect(at.length).toBe(MAX_MESSAGE_BYTES);
+    expect(decode(at).ok).toBe(true);
+    const over = decode(at + " ");
+    expect(over.ok).toBe(false);
+    if (!over.ok) expect(over.error.code).toBe("too_large");
+  });
+
+  it("counts 4-byte characters by UTF-8 size", () => {
+    const text = `{"type":"hello","name":"${"😀".repeat(1100)}"}`;
+    expect(text.length).toBeLessThan(MAX_MESSAGE_BYTES);
+    expect(text.length + 1100 * 2).toBeGreaterThan(MAX_MESSAGE_BYTES); // each 😀: 2 UTF-16 units, 4 UTF-8 bytes
+    const r = decode(text);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.code).toBe("too_large");
   });
 
   it("rejects non-JSON input without throwing", () => {
