@@ -17,7 +17,7 @@ must pass, every guard has a test, no real network in tests (loopback 127.0.0.1 
   `pong {t}`, `error {code, message}`. Export `encode(msg)` and `decode(text)` that returns a typed result or a
   typed error (never throws), with a hard size limit of 4 KB per message. Test: round trip for every message,
   rejection of unknown types, bad numbers (NaN, Infinity), oversize and non-JSON input.
-- [ ] O2 Snapshots from the sim (after: O1)
+- [x] O2 Snapshots from the sim (after: O1)
   In `packages/sim` add `snapshot(game)` returning the minimum state clients need (positions, velocities, hp,
   cooldowns, shield, stun, missiles, zones, arena radius, phase, scores) and `applySnapshot(game, snap)` that
   makes a client-side Game match it. Numbers are rounded to 3 decimals. Test: snapshot then apply on a fresh
