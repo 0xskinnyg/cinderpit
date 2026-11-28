@@ -83,12 +83,29 @@ Goal: the screen is a *picture made of characters*, not a tile map.
 
 Targets: 120×50 grid at 60 fps in a mid laptop browser.
 
-## 7. Networking (packages/protocol, apps/server)
+## 7. Networking and production online play (PRIORITY)
 
-- Authoritative server runs the same sim at 30 Hz. Clients send inputs, receive snapshots (every 2nd tick) plus events; client interpolates.
-- Protocol messages are zod-typed in `packages/protocol`: `join`, `input`, `snapshot`, `event`, `lobby`, `error`.
-- Rooms: code-based, 2–8 players, bots fill. Server never trusts positions or cooldowns from the client.
-- Reconnect keeps the slot for 30 s.
+Online PvP is the next milestone and ships before more content.
+
+### 7.1 Architecture
+- Authoritative server runs the same sim at a fixed 30 Hz. Clients send inputs only; they never send positions,
+  damage or cooldowns. Snapshots go out every 2nd tick (15 Hz) with events, under 2 KB each.
+- The client predicts its own warlock, interpolates everyone else 100 ms behind, and reconciles on each snapshot.
+- Protocol is JSON over WebSocket, zod-typed in `packages/protocol`, 4 KB per message at most.
+- One Node process hosts many rooms (a room is a plain object driven by `advance(now)`); scale by adding processes,
+  each with its own rooms. A match lives in one process.
+
+### 7.2 Rooms and matchmaking
+- Quick play (4 players, bots fill after 8 s), create room with a 5-letter code, join by code. 2 to 6 players.
+- A dropped player keeps the seat for 30 s, a bot plays it meanwhile, the same token reclaims it.
+
+### 7.3 Production requirements
+- TLS (`wss`) in front of the server; the server itself validates `Origin`.
+- Limits: 60 msgs/s per connection, 4 KB per message, 10 connections per IP, idle lobbies closed after 10 min.
+- `/healthz`, `/metrics`, structured JSON logs, graceful shutdown on SIGTERM.
+- One container image serves both the API and the static web build. Deploy target: Fly.io, with any VPS as fallback.
+- Match records (seed, config, inputs) can be written for replay and for debugging cheating reports.
+- Capacity target: 100 concurrent rooms (400 players) per small instance; measured numbers go in `docs/DEPLOY.md`.
 
 ## 8. Progression and economy (post-slice)
 
@@ -116,7 +133,7 @@ Open the page, press Play, fight 3 bots on a shrinking lava disc with all 7 spel
 - **M0** spec, repo, tooling.
 - **M1** sim + bots + tests.
 - **M2** Asciimage renderer + web client → playable solo. *(this drop)*
-- **M3** protocol + server + online rooms.
+- **M3 (now)** online PvP in production: protocol, server, client netcode, lobby, hardening, deploy. See `backlog.md` O1 to O13.
 - **M4** shop, upgrades, second spell modes, ultimates.
 - **M5** audio, menus, settings, replays.
 - **M6** Steam shell, achievements, playtest, balance.
