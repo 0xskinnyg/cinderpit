@@ -1,4 +1,17 @@
 {
-  "name": "@cinderpit/server", "version": "0.1.0", "private": true, "type": "module", "main": "src/index.ts", "types": "src/index.ts",
-  "dependencies": { "@cinderpit/sim": "workspace:*", "@cinderpit/protocol": "workspace:*" }
+  "name": "@cinderpit/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "@cinderpit/protocol": "workspace:*",
+    "@cinderpit/sim": "workspace:*",
+    "ws": "^8.23.1",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
+  }
 }
