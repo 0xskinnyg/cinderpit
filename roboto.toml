@@ -2,13 +2,13 @@
 base_branch = "main"
 backlog = "backlog.md"
 push_after_merge = false   # set true once origin is on GitHub and the clone can push
-step_delay_seconds = 1800
-tick_seconds = 600
+step_delay_seconds = 0
+tick_seconds = 0
 max_review_rounds = 3
 stall_runs = 3
 
 [budget]
-daily_usd = 5.0
+daily_usd = 10
 global_daily_usd = 8.0     # shared with every other project on this machine
 
 [checks]
