@@ -5,7 +5,7 @@ import {
 
 export const SPELL_DEFS: Record<SpellId, SpellDef> = {
   fireball: { key: "Q", cd: 4.8, range: 30 },
-  lightning: { key: "W", cd: 16, range: 14 },
+  lightning: { key: "F", cd: 16, range: 14 },
   meteor: { key: "E", cd: 20, range: 14 },
   blink: { key: "R", cd: 16, range: 6 },
   boomerang: { key: "T", cd: 20, range: 12 },

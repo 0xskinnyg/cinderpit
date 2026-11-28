@@ -87,9 +87,9 @@ export function drawMenu(s: Screen, players: number, level: number, t: number): 
   const lv = ["EASY", "NORMAL", "HARD"][level]!;
   s.center(22, Math.floor(t * 2) % 2 ? "[ ENTER ]  P L A Y" : "  ENTER   P L A Y", "#ffe08a");
   s.center(24, `[2-6] warlocks: ${players}      [D] bots: ${lv}`, "#c8b4a0");
-  s.center(27, "RIGHT-CLICK move     Q W E R T Y C cast toward the cursor     LEFT-CLICK fireball", "#c8b4a0");
+  s.center(27, "WASD or RIGHT-CLICK move     Q F E R T Y C cast at the cursor     LEFT-CLICK fireball", "#c8b4a0");
   const rows = [
-    "Q FIREBALL  fast shot            W LIGHTNING  telegraphed strike, pops fireballs",
+    "Q FIREBALL  fast shot            F LIGHTNING  telegraphed strike, pops fireballs",
     "E METEOR    big area blast       R BLINK      short teleport, trims knockback",
     "T BOOMERANG stuns on hit         Y DARK MATTER  pulls foes and missiles inward",
     "C REFLECT   throws missiles back at the sender",

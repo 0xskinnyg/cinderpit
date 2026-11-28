@@ -54,6 +54,8 @@ function newGame(human: boolean): void {
 let pendingMove: { x: number; y: number } | null = null;
 let pendingCast: Input["cast"] | null = null;
 let moveHeld = false, fast = false;
+const held = new Set<string>();
+let wasMoving = false;
 const mouse = { x: 0, y: 0, col: COLS / 2, row: ROWS / 2 };
 
 function updateMouse(e: MouseEvent): void {
@@ -76,6 +78,7 @@ addEventListener("mouseup", (e) => { if (e.button === 2) moveHeld = false; });
 addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
   if (k === " ") { fast = true; e.preventDefault(); return; }
+  if (mode === "play" && "wasd".includes(k) && k.length === 1) { held.add(k); return; }
   if (mode === "menu") {
     if (k === "enter") { newGame(true); mode = "play"; }
     else if (k >= "2" && k <= "6") { players = Number(k); newGame(false); }
@@ -87,7 +90,8 @@ addEventListener("keydown", (e) => {
   const sp = KEYS[k];
   if (sp) pendingCast = { spell: sp, x: mouse.x, y: mouse.y };
 });
-addEventListener("keyup", (e) => { if (e.key === " ") fast = false; });
+addEventListener("keyup", (e) => { if (e.key === " ") fast = false; held.delete(e.key.toLowerCase()); });
+addEventListener("blur", () => held.clear());
 
 // ---------- simulation loop ----------
 let acc = 0;
@@ -98,6 +102,10 @@ function tickOnce(): void {
   }
   if (me >= 0) {
     const inp: Input = {};
+    const mw = game.warlocks[me]!;
+    const dx = (held.has("d") ? 1 : 0) - (held.has("a") ? 1 : 0), dy = (held.has("s") ? 1 : 0) - (held.has("w") ? 1 : 0);
+    if (dx || dy) { const l = Math.hypot(dx, dy); inp.move = { x: mw.x + (dx / l) * 2, y: mw.y + (dy / l) * 2 }; wasMoving = true; pendingMove = null; }
+    else if (wasMoving) { inp.move = { x: mw.x, y: mw.y }; wasMoving = false; }
     if (pendingMove) inp.move = pendingMove;
     if (pendingCast) inp.cast = pendingCast;
     inputs[me] = inp;
@@ -127,6 +135,28 @@ const screen: Screen = {
     ctx.restore();
   },
 };
+
+const mirror = (r: string) => [...r].reverse().map((c) => ({ "/": "\\", "\\": "/", "(": ")", ")": "(" } as Record<string, string>)[c] ?? c).join("");
+const SPRITE = ["   /\\   ", "  /__\\ *", "  (oo) |", " /|%%|\\|", "/_|%%|_|"];
+const SKIN = "#f2d9b4", STAFF = "#b8864a";
+function drawWarlock(w: Game["warlocks"][number], col: number, row: number, color: string, f: number): void {
+  const left = Math.cos(w.facing) < 0;
+  const tint = w.shield > 0 ? "#8ff0ff" : color;
+  SPRITE.forEach((r0, ri) => {
+    let r = left ? mirror(r0) : r0;
+    if (ri === 2) r = r.replace("oo", w.stun > 0 ? "xx" : w.hp < 30 ? "@@" : "><").replace("><", Math.sin(w.facing) < -0.5 ? "''" : "><");
+    for (let ci = 0; ci < r.length; ci++) {
+      const c = r[ci]!;
+      if (c === " ") continue;
+      const staffCol = left ? 0 : 7;
+      let fill = tint;
+      if (ci === staffCol && c === "*") fill = f % 8 < 4 ? "#ffd860" : "#ff9a3c";
+      else if (ci === staffCol) fill = STAFF;
+      else if (ri === 2 && ci >= 3 && ci <= 4) fill = SKIN;
+      screen.put(col + ci, row + ri, c, fill);
+    }
+  });
+}
 
 let frame = 0;
 function render(t: number): void {
@@ -164,13 +194,12 @@ function render(t: number): void {
     if (!w.alive) continue;
     const col = Math.round(toCellX(view, w.x)), row = Math.round(toCellY(view, w.y));
     const color = PALETTE[w.color]!;
-    screen.plate(col - 4, row - 2, 9, 4, 0.5);
+    screen.plate(col - 5, row - 3, 10, 7, 0.72);
     const nm = (w.id === me ? ">" : "") + w.name.slice(0, 8);
-    screen.put(col - Math.floor(nm.length / 2), row - 2, nm, w.id === me ? "#ffffff" : color);
-    screen.put(col - 1, row - 1, w.stun > 0 ? " * " : " ^ ", color);
-    screen.put(col - 1, row, w.shield > 0 ? "[@]" : "(@)", color);
-    const hp = w.hp / game.cfg.maxHp;
-    screen.put(col - 3, row + 1, `[${"#".repeat(Math.max(0, Math.ceil(hp * 5)))}${"-".repeat(5 - Math.max(0, Math.ceil(hp * 5)))}]`, hp < 0.3 ? "#ff5040" : "#9fe08a");
+    screen.put(col - Math.floor(nm.length / 2), row - 3, nm, w.id === me ? "#ffffff" : color);
+    drawWarlock(w, col - 4, row - 2, color, frame);
+    const hp = w.hp / game.cfg.maxHp, k = Math.max(0, Math.ceil(hp * 8));
+    screen.put(col - 5, row + 3, `[${"#".repeat(k)}${"-".repeat(8 - k)}]`, hp < 0.3 ? "#ff5040" : "#9fe08a");
   }
 
   if (mode === "menu") drawMenu(screen, players, level, t);

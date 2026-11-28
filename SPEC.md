@@ -53,7 +53,7 @@ Pure TypeScript. No I/O, no clock, no `Math.random`. Fixed step `dt = 1/30` s. W
 | Key | Spell | Rules | Source |
 |---|---|---|---|
 | Q | Fireball | missile 11 t/s, r 0.4, dmg 7, cd 4.8 | G |
-| W | Lightning | 0.55 s telegraph at point, hits closest warlock within 1.1, dmg 7, strong kb; detonates fireballs within 1.4 (AoE 5, r 1.9) | D |
+| F | Lightning | 0.55 s telegraph at point, hits closest warlock within 1.1, dmg 7, strong kb; detonates fireballs within 1.4 (AoE 5, r 1.9) | D |
 | E | Meteor | 1.2 s telegraph, r 1.76, dmg 11 centre → 6 edge, radial kb, cd 20 | E |
 | R | Blink | teleport up to 6 t, cd 16, cuts knock velocity 20 % | R |
 | T | Boomerang | goes to target point, returns; first hit stuns 0.8 s, dmg 6.6, cd 20 | T |
@@ -70,7 +70,7 @@ Bots are pure functions `(state, id, brain) → Input` with their own seeded RNG
 
 ## 5. Input
 
-`Input = { move?: {x,y}, cast?: {spell, x, y} }` per player per tick. Mouse: right-click move, hotkey casts at cursor. Touch is out of scope for v1.
+`Input = { move?: {x,y}, cast?: {spell, x, y} }` per player per tick. Mouse: right-click or WASD to move, hotkey casts at cursor (Q fireball, F lightning, E meteor, R blink, T boomerang, Y dark matter, C reflect). Touch is out of scope for v1.
 
 ## 6. Asciimage renderer (packages/render + apps/web)
 
