@@ -1,5 +1,5 @@
 import { botInput, createBrain, createGame, snapshot, step, SPELLS } from "@cinderpit/sim";
-import type { Brain, Game, Input, Snapshot } from "@cinderpit/sim";
+import type { Brain, Game, Input, PlayerSpec, Snapshot } from "@cinderpit/sim";
 import type { ServerMessage } from "@cinderpit/protocol";
 
 export const TICK_HZ = 30;
@@ -84,9 +84,9 @@ export class Room {
       this.send(playerId, { type: "error", code: "not_host", message: "only the host can start" });
       return false;
     }
-    const specs = this.members.map((m) => ({ name: m.name }));
+    const specs: PlayerSpec[] = this.members.map((m) => ({ name: m.name }));
     const botCount = Math.max(0, this.seats - specs.length);
-    for (let b = 0; b < botCount; b++) specs.push({ name: `Bot ${b + 1}`, bot: true } as { name: string });
+    for (let b = 0; b < botCount; b++) specs.push({ name: `Bot ${b + 1}`, bot: true });
     const g = createGame(specs, { seed: this.seed });
     this.game = g;
     this.members.forEach((m, i) => { m.warlock = i; });
@@ -142,7 +142,7 @@ export class Room {
     const snap = snapshot(g);
     for (const m of this.members) {
       this.send(m.id, toSnapMessage(snap, m.seq));
-      if (g.events.length > 0) this.send(m.id, { type: "events", tick: g.tick, events: g.events as never });
+      if (g.events.length > 0) this.send(m.id, { type: "events", tick: g.tick, events: g.events });
       if (g.matchWinner >= 0 && !this.ended) this.send(m.id, { type: "end", winner: g.matchWinner });
     }
     if (g.matchWinner >= 0) this.ended = true;
