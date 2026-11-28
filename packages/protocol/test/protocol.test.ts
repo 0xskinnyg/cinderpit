@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import { decode, encode, MAX_MESSAGE_BYTES, type Message } from "../src/index";
+
+const players = [{ id: 1, name: "a" }, { id: 2, name: "b", bot: true }];
+const samples: Message[] = [
+  { type: "hello", name: "ann" },
+  { type: "hello", name: "ann", token: "tok" },
+  { type: "create" },
+  { type: "join", code: "ABCD" },
+  { type: "quickplay" },
+  { type: "ready" },
+  { type: "input", seq: 3 },
+  { type: "input", seq: 4, move: { x: 1, y: -1 }, cast: { spell: "fireball", x: 5, y: 6 } },
+  { type: "ping", t: 12.5 },
+  { type: "welcome", id: 7, token: "tok" },
+  { type: "lobby", code: "ABCD", players, host: 1 },
+  { type: "start", seed: 42, cfg: { dt: 0.05, maxHp: 100 }, players },
+  {
+    type: "snap", tick: 9, ack: 3,
+    warlocks: [{ id: 1, x: 1, y: 2, vx: 0, vy: 0, hp: 100, alive: true, cd: { fireball: 0.5 } }],
+    missiles: [{ id: 1, kind: "fireball", owner: 1, x: 0, y: 0, vx: 1, vy: 1, r: 0.5 }],
+    zones: [{ id: 1, kind: "meteor", owner: 1, x: 0, y: 0, r: 2, t: 0, dur: 1 }],
+    arena: { radius: 20 },
+  },
+  { type: "events", tick: 9, events: [{ type: "cast", spell: "blink", by: 1, x: 1, y: 1 }, { type: "death", id: 2, by: 1, lava: false }] },
+  { type: "end", winner: 1 },
+  { type: "pong", t: 12.5 },
+  { type: "error", code: "bad", message: "nope" },
+];
+
+describe("protocol codec", () => {
+  it.each(samples.map((m) => [m.type, m] as const))("round trips %s", (_t, msg) => {
+    const enc = encode(msg);
+    expect(enc.ok).toBe(true);
+    if (!enc.ok) return;
+    const dec = decode(enc.text);
+    expect(dec).toEqual({ ok: true, msg });
+  });
+
+  it("rejects unknown types", () => {
+    const r = decode(JSON.stringify({ type: "nuke" }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.code).toBe("invalid");
+  });
+
+  it("rejects missing fields and extra fields", () => {
+    expect(decode('{"type":"join"}').ok).toBe(false);
+    expect(decode('{"type":"ready","x":1}').ok).toBe(false);
+  });
+
+  it("rejects bad numbers on decode", () => {
+    expect(decode('{"type":"ping","t":NaN}').ok).toBe(false);
+    expect(decode('{"type":"ping","t":1e999}').ok).toBe(false);
+    expect(decode('{"type":"ping","t":"1"}').ok).toBe(false);
+    expect(decode('{"type":"input","seq":1.5}').ok).toBe(false);
+  });
+
+  it("rejects bad numbers on encode", () => {
+    expect(encode({ type: "ping", t: NaN }).ok).toBe(false);
+    expect(encode({ type: "ping", t: Infinity }).ok).toBe(false);
+    expect(encode({ type: "ping", t: -Infinity }).ok).toBe(false);
+  });
+
+  it("rejects oversize input by bytes, not characters", () => {
+    const big = JSON.stringify({ type: "ping", t: 1, pad: "x".repeat(MAX_MESSAGE_BYTES) });
+    const r = decode(big);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.code).toBe("too_large");
+    const multi = `{"type":"hello","name":"${"€".repeat(1400)}"}`;
+    expect(multi.length).toBeLessThan(MAX_MESSAGE_BYTES);
+    const m = decode(multi);
+    expect(m.ok).toBe(false);
+    if (!m.ok) expect(m.error.code).toBe("too_large");
+  });
+
+  it("rejects oversize on encode", () => {
+    const warlocks = Array.from({ length: 16 }, (_, i) => ({
+      id: i, x: 123.456789012345, y: 123.456789012345, vx: 1.23456789012345, vy: 1.23456789012345, hp: 99.123456789, alive: true,
+      cd: { fireball: 1.123456789, lightning: 1.123456789, meteor: 1.123456789, blink: 1.123456789 },
+    }));
+    const r = encode({ type: "snap", tick: 1, ack: 1, warlocks, missiles: Array.from({ length: 64 }, (_, i) => ({ id: i, kind: "fireball" as const, owner: 1, x: 1.123456789, y: 1.123456789, vx: 1.123456789, vy: 1.123456789, r: 0.5 })), zones: [], arena: { radius: 1 } });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.code).toBe("too_large");
+  });
+
+  it("accepts exactly 4096 bytes and rejects 4097", () => {
+    const base = '{"type":"ping","t":1}';
+    const at = base + " ".repeat(MAX_MESSAGE_BYTES - base.length);
+    expect(at.length).toBe(MAX_MESSAGE_BYTES);
+    expect(decode(at).ok).toBe(true);
+    const over = decode(at + " ");
+    expect(over.ok).toBe(false);
+    if (!over.ok) expect(over.error.code).toBe("too_large");
+  });
+
+  it("counts 4-byte characters by UTF-8 size", () => {
+    const text = `{"type":"hello","name":"${"😀".repeat(1100)}"}`;
+    expect(text.length).toBeLessThan(MAX_MESSAGE_BYTES);
+    expect(text.length + 1100 * 2).toBeGreaterThan(MAX_MESSAGE_BYTES); // each 😀: 2 UTF-16 units, 4 UTF-8 bytes
+    const r = decode(text);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.code).toBe("too_large");
+  });
+
+  it("rejects non-JSON input without throwing", () => {
+    for (const s of ["", "hello", "{", "undefined", "{'type':'ping'}"]) {
+      const r = decode(s);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error.code).toBe("not_json");
+    }
+    expect(decode("null").ok).toBe(false);
+    expect(decode("[]").ok).toBe(false);
+    expect(decode(123 as unknown as string).ok).toBe(false);
+  });
+});
