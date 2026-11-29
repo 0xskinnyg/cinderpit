@@ -121,7 +121,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   Per-connection limits: 60 messages per second (drop, then close after 3 violations), 4 KB message size, 10
   connections per IP, origin allowlist, idle lobbies closed after 10 minutes, rooms with no humans closed after
   1 minute. All limits configurable through the environment. Test each limit with fake sockets and a fake clock.
-- [ ] O11 Serve the game and package for production (after: O4)
+- [x] O11 Serve the game and package for production (after: O4)
   Roboto: first piece merged. Still to do: The Dockerfile, .dockerignore, fly.toml and docs/DEPLOY.md (Fly.io, VPS with Caddy, env vars, rollback) are still undone.
   The server also serves `apps/web/dist` (index.html, assets) with correct content types and caching headers
   (immutable for hashed assets). Add a multi-stage `Dockerfile` (build with pnpm, run as a non-root user, only
