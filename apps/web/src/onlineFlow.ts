@@ -4,12 +4,15 @@ import type { ClientMessage, ServerMessage } from "@cinderpit/protocol";
 
 type PlayerInfo = Extract<ServerMessage, { type: "lobby" }>["players"][number];
 type StartMsg = Extract<ServerMessage, { type: "start" }>;
+type BetsMsg = Extract<ServerMessage, { type: "bets" }>;
+export interface BetsState { entries: BetsMsg["entries"]; poolLamports: string }
+export const NO_BETS: BetsState = { entries: [], poolLamports: "0" };
 export type NetStatus = "connecting" | "open" | "reconnecting" | "closed";
 
 export type FlowState =
   | { kind: "menu"; error?: string }
   | { kind: "connecting"; intent: Intent }
-  | { kind: "lobby"; code: string; players: PlayerInfo[]; host: number; isHost: boolean }
+  | { kind: "lobby"; code: string; players: PlayerInfo[]; host: number; isHost: boolean; bets: BetsState }
   | { kind: "countdown"; start: StartMsg }
   | { kind: "playing"; start: StartMsg }
   | { kind: "ended"; winner: number };
@@ -28,6 +31,7 @@ export interface Flow {
 
 export type FlowEvent =
   | { type: "action"; action: "quickplay" | "create" | "leave" | "start" | "countdownDone" | "back" }
+  | { type: "bet"; amountLamports: string }
   | { type: "join"; code: string }
   | { type: "message"; msg: ServerMessage }
   | { type: "status"; status: NetStatus }
@@ -79,6 +83,7 @@ export function reduce(f: Flow, ev: FlowEvent): FlowResult {
       if (!validCode(code)) return res({ ...f, state: { kind: "menu", error: "bad_code" } });
       return startConnect(f, { type: "join", code });
     }
+    case "bet": return s.kind === "lobby" ? res(f, { send: [{ type: "bet", amountLamports: ev.amountLamports } as ClientMessage] }) : res(f);
     case "action": return onAction(f, ev.action);
     case "message": return onMessage(f, ev.msg);
   }
@@ -114,8 +119,9 @@ function onMessage(f: Flow, msg: ServerMessage): FlowResult {
     case "lobby": {
       if (s.kind !== "connecting" && s.kind !== "lobby") return res(f);
       const isHost = f.playerId !== null && f.playerId === msg.host;
-      return res({ ...f, state: { kind: "lobby", code: msg.code, players: msg.players, host: msg.host, isHost } });
+      return res({ ...f, state: { kind: "lobby", code: msg.code, players: msg.players, host: msg.host, isHost, bets: s.kind === "lobby" ? s.bets : NO_BETS } });
     }
+    case "bets": return s.kind === "lobby" ? res({ ...f, state: { ...s, bets: { entries: msg.entries, poolLamports: msg.poolLamports } } }) : res(f);
     case "start": return s.kind === "lobby" ? res({ ...f, state: { kind: "countdown", start: msg } }) : res(f);
     case "end": return s.kind === "countdown" || s.kind === "playing" ? res({ ...f, state: { kind: "ended", winner: msg.winner } }) : res(f);
     case "error": return NON_FATAL_ERRORS.has(msg.code) ? res(f) : toMenu(f, msg.code);
