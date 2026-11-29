@@ -114,7 +114,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
 
 ## Online hardening and deploy (SPEC section 7.2 and 7.3)
 
-- [ ] O9 Reconnect and disconnects (after: O4, O6)
+- [x] O9 Reconnect and disconnects (after: O4, O6)
   A dropped player keeps the seat for 30 s (same token reconnects into it, receiving a fresh snapshot); while
   away a bot controls the warlock. After 30 s the seat is permanently bot-controlled. Test with a fake clock.
 - [ ] O10 Abuse protection (after: O4)
