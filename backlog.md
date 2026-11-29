@@ -146,6 +146,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
 ## After online
 
 - [ ] G1 Between-round shop with gold and items (armour, boots, ring)
+  Roboto: first piece merged. Still to do: The between-round shop phase and timers (40 s first, 30 s after) in the sim, the shop messages in packages/protocol and the server Room, and the shop screen in apps/web. Gold and items in the snapshot are also still undone.
 - [ ] G2 Spell levels 1 to 6 from the map tables
 - [ ] G3 Second spell modes: Strike or Ghost, Bounce or Recharge, Entangle or Silence, Link or Hook
 - [ ] G4 Ultimates on F (Scourge family)
