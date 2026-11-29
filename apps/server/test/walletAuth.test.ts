@@ -96,9 +96,8 @@ describe("WalletAuth", () => {
     const a = make(); const w = wallet(1);
     const first = a.issueNonce(w.pubkey, 0).nonce;
     const second = a.issueNonce(w.pubkey, 0).nonce;
-    expect(a.verify(w.pubkey, sign(w.kp, first), 1).ok).toBe(false);
-    a.issueNonce(w.pubkey, 0);
     expect(second).not.toBe(first);
+    expect(a.verify(w.pubkey, sign(w.kp, first), 1)).toEqual({ ok: false, reason: "bad_signature" });
   });
 
   it("binds a token to a pubkey", () => {
