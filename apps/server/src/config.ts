@@ -9,6 +9,13 @@ export interface ServerConfig {
   maxStakeLamports: bigint;
   /** Directory for finished-match records; unset disables recording. */
   replayDir?: string;
+  /** Abuse limits; see limits.ts. */
+  maxMsgsPerSec: number;
+  maxViolations: number;
+  maxMsgBytes: number;
+  maxConnPerIp: number;
+  idleLobbyMs: number;
+  emptyRoomMs: number;
 }
 
 export class ConfigError extends Error {
@@ -28,6 +35,11 @@ const lamportsString = (name: string) =>
     .transform((v) => BigInt(v))
     .refine((n) => n > 0n && n <= BigInt(Number.MAX_SAFE_INTEGER), `${name} must be a positive integer`);
 
+const positiveInt = (name: string, dflt: string) =>
+  intString(name)
+    .refine((n) => n >= 1 && Number.isSafeInteger(n), `${name} must be a positive integer`)
+    .default(dflt as never);
+
 const EnvSchema = z.object({
   PORT: intString("PORT")
     .refine((n) => n <= 65535, "PORT must be between 0 and 65535")
@@ -38,6 +50,12 @@ const EnvSchema = z.object({
   ALLOWED_ORIGINS: z.string().default(""),
   MIN_STAKE_LAMPORTS: lamportsString("MIN_STAKE_LAMPORTS").default("10000000"),
   MAX_STAKE_LAMPORTS: lamportsString("MAX_STAKE_LAMPORTS").default("1000000000"),
+  MAX_MSGS_PER_SEC: positiveInt("MAX_MSGS_PER_SEC", "60"),
+  MAX_VIOLATIONS: positiveInt("MAX_VIOLATIONS", "3"),
+  MAX_MSG_BYTES: positiveInt("MAX_MSG_BYTES", "4096"),
+  MAX_CONN_PER_IP: positiveInt("MAX_CONN_PER_IP", "10"),
+  IDLE_LOBBY_MS: positiveInt("IDLE_LOBBY_MS", "600000"),
+  EMPTY_ROOM_MS: positiveInt("EMPTY_ROOM_MS", "60000"),
   REPLAY_DIR: z.string().trim().min(1, "REPLAY_DIR must not be empty").optional(),
 }).refine((e) => e.MAX_STAKE_LAMPORTS >= e.MIN_STAKE_LAMPORTS, {
   path: ["MAX_STAKE_LAMPORTS"],
@@ -53,6 +71,12 @@ export function parseConfig(env: Readonly<Record<string, string | undefined>>): 
     MIN_STAKE_LAMPORTS: env.MIN_STAKE_LAMPORTS,
     MAX_STAKE_LAMPORTS: env.MAX_STAKE_LAMPORTS,
     REPLAY_DIR: env.REPLAY_DIR,
+    MAX_MSGS_PER_SEC: env.MAX_MSGS_PER_SEC,
+    MAX_VIOLATIONS: env.MAX_VIOLATIONS,
+    MAX_MSG_BYTES: env.MAX_MSG_BYTES,
+    MAX_CONN_PER_IP: env.MAX_CONN_PER_IP,
+    IDLE_LOBBY_MS: env.IDLE_LOBBY_MS,
+    EMPTY_ROOM_MS: env.EMPTY_ROOM_MS,
   });
   if (!r.success) {
     const lines = r.error.issues.map((i) => `${i.path.join(".") || "env"}: ${i.message}`);
@@ -66,6 +90,12 @@ export function parseConfig(env: Readonly<Record<string, string | undefined>>): 
       .filter((s) => s.length > 0),
     minStakeLamports: r.data.MIN_STAKE_LAMPORTS,
     maxStakeLamports: r.data.MAX_STAKE_LAMPORTS,
+    maxMsgsPerSec: r.data.MAX_MSGS_PER_SEC,
+    maxViolations: r.data.MAX_VIOLATIONS,
+    maxMsgBytes: r.data.MAX_MSG_BYTES,
+    maxConnPerIp: r.data.MAX_CONN_PER_IP,
+    idleLobbyMs: r.data.IDLE_LOBBY_MS,
+    emptyRoomMs: r.data.EMPTY_ROOM_MS,
     ...(r.data.REPLAY_DIR !== undefined ? { replayDir: r.data.REPLAY_DIR } : {}),
   };
 }

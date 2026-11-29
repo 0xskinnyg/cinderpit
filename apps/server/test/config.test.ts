@@ -3,7 +3,7 @@ import { ConfigError, parseConfig } from "../src/config.js";
 
 describe("parseConfig", () => {
   it("applies defaults", () => {
-    expect(parseConfig({})).toEqual({ port: 8080, maxRooms: 100, allowedOrigins: [], minStakeLamports: 10_000_000n, maxStakeLamports: 1_000_000_000n });
+    expect(parseConfig({})).toEqual({ port: 8080, maxRooms: 100, allowedOrigins: [], minStakeLamports: 10_000_000n, maxStakeLamports: 1_000_000_000n, maxMsgsPerSec: 60, maxViolations: 3, maxMsgBytes: 4096, maxConnPerIp: 10, idleLobbyMs: 600_000, emptyRoomMs: 60_000 });
   });
   it("accepts PORT 0 and 65535", () => {
     expect(parseConfig({ PORT: "0" }).port).toBe(0);
@@ -14,6 +14,13 @@ describe("parseConfig", () => {
   });
   it.each(["0", "-3", "x", "1.5", ""])("rejects MAX_ROOMS %j", (m) => {
     expect(() => parseConfig({ MAX_ROOMS: m })).toThrow(ConfigError);
+  });
+  it("parses the abuse limits", () => {
+    const c = parseConfig({ MAX_MSGS_PER_SEC: "5", MAX_VIOLATIONS: "2", MAX_MSG_BYTES: "100", MAX_CONN_PER_IP: "3", IDLE_LOBBY_MS: "1000", EMPTY_ROOM_MS: "500" });
+    expect([c.maxMsgsPerSec, c.maxViolations, c.maxMsgBytes, c.maxConnPerIp, c.idleLobbyMs, c.emptyRoomMs]).toEqual([5, 2, 100, 3, 1000, 500]);
+  });
+  it.each(["MAX_MSGS_PER_SEC", "MAX_VIOLATIONS", "MAX_MSG_BYTES", "MAX_CONN_PER_IP", "IDLE_LOBBY_MS", "EMPTY_ROOM_MS"])("rejects bad %s", (k) => {
+    for (const v of ["0", "-1", "x", "1.5", ""]) expect(() => parseConfig({ [k]: v })).toThrow(new RegExp(k));
   });
   it("parses MAX_ROOMS", () => {
     expect(parseConfig({ MAX_ROOMS: "7" }).maxRooms).toBe(7);
