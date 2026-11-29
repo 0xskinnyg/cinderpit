@@ -2,7 +2,7 @@ import type { ServerMessage } from "@cinderpit/protocol";
 import { asciify, warlockCells, type Cells } from "@cinderpit/render";
 import { botInput, createBrain, createGame, step, SPELL_DEFS, SPELLS, type Brain, type Game, type Input, type SpellId } from "@cinderpit/sim";
 import { Fx, PALETTE } from "./fx.js";
-import { drawBanner, drawBoard, drawMenu, drawOnline, drawSpells, drawTop, type OnlineView, type Screen } from "./hud.js";
+import { drawBanner, drawBoard, drawMenu, drawOnline, drawResult, drawSpells, drawTop, type OnlineView, type Screen } from "./hud.js";
 import { OnlineSession } from "./onlineConnect.js";
 import { menuKey, openMenu, type OnlineMenu } from "./onlineMenu.js";
 import { showReconnectBanner, type FlowState } from "./onlineFlow.js";
@@ -13,6 +13,7 @@ import { COUNTDOWN_SECONDS, secondsLeft } from "./countdown.js";
 import { loadSkin, saveSkin } from "./skin.js";
 import { resolveServerUrl } from "./serverUrl.js";
 import { webSocketFactory } from "./net.js";
+import { buildResult } from "./resultModel.js";
 import { OnlineMatch, matchOverlay } from "./onlineMatch.js";
 import { COLS, ROWS, Scene, makeView, toCellX, toCellY, type View } from "./scene.js";
 
@@ -375,6 +376,8 @@ function render(t: number): void {
       lobby.draw(screen, COLS, ROWS);
       screen.put(2, ROWS - 3, `ROOM ${f.state.code}   ${f.state.players.length} in lobby   ${f.state.isHost ? "[S] start" : "waiting for the host"}   [ESC] leave`, "#e8dccc");
       if (lines && lines.length) screen.put(2, ROWS - 2, lines.join(" "), "#8a7a70");
+    } else if (f?.state.kind === "ended") {
+      drawResult(screen, buildResult(f.state.winner, f.locked.players, f.locked.bets, f.playerId));
     } else drawOnline(screen, view);
   } else {
     drawBoard(screen, game, me); drawTop(screen, game); drawSpells(screen, game, me); drawBanner(screen, game, me);

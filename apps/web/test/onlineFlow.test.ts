@@ -42,6 +42,23 @@ describe("onlineFlow", () => {
     expect(reduce(base.flow, { type: "action", action: "start" }).send).toEqual([{ type: "ready" }]);
     expect(reduce(initialFlow(), { type: "action", action: "start" }).send).toEqual([]);
   });
+  it("keeps the lobby bets and roster for the result screen, and clears them on back", () => {
+    const entries = [{ playerId: 1, color: 0, amountLamports: "100000000", shareBps: 10000 }];
+    const a = run(initialFlow(), { type: "action", action: "create" }, msg({ type: "welcome", id: 1, token: "t" }), msg(lobby(1)),
+      msg({ type: "bets", entries, poolLamports: "100000000" }), msg(start), msg({ type: "end", winner: 1 }));
+    expect(a.flow.state.kind).toBe("ended");
+    expect(a.flow.locked.bets.entries).toEqual(entries);
+    expect(a.flow.locked.players).toEqual(players);
+    const b = reduce(a.flow, { type: "action", action: "back" });
+    expect(b.close).toBe(true);
+    expect(b.flow.state.kind).toBe("menu");
+    expect(b.flow.locked.bets.entries).toEqual([]);
+    expect(b.flow.locked.players).toEqual([]);
+  });
+  it("back does nothing outside the ended state", () => {
+    const r = reduce(initialFlow(), { type: "action", action: "back" });
+    expect(r.close).toBe(false);
+  });
   it("start leads to countdown, then playing, then ended", () => {
     const l = run(initialFlow(), { type: "action", action: "quickplay" }, msg({ type: "welcome", id: 1, token: "t" }), msg(lobby(1)));
     const c = reduce(l.flow, msg(start));

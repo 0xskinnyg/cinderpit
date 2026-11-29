@@ -3,6 +3,7 @@ import { TITLE } from "@cinderpit/render";
 import { COLS, ROWS, shrinkIn } from "./scene.js";
 import { PALETTE } from "./fx.js";
 import { goldLine } from "./shopModel.js";
+import type { ResultView } from "./resultModel.js";
 
 export interface Screen {
   put(col: number, row: number, s: string, color: string, alpha?: number): void;
@@ -132,3 +133,12 @@ const ERRORS: Record<string, string> = {
   bad_code: "That is not a valid room code.",
   bad_server_url: "The server address is not valid.",
 };
+
+export function drawResult(s: Screen, r: ResultView): void {
+  s.plate(Math.floor(COLS / 2) - 40, 8, 80, 28, 0.92);
+  s.center(10, "M A T C H   O V E R", "#ffd9a0");
+  const col = !r.spectator && !r.won ? "#ff5a40" : r.spectator && r.winnerColor !== null ? PALETTE[r.winnerColor] ?? "#ffe08a" : "#ffe08a";
+  s.big(r.headline, 14, 5, col);
+  r.lines.forEach((ln, i) => s.center(24 + i * 2, ln, "#e8d4c0"));
+  s.center(33, r.hint, "#ffe08a");
+}
