@@ -1,0 +1,97 @@
+# Solana runbook
+
+Wagered matches (SPEC 7.4) use test SOL only. Allowed clusters: `localnet`, `devnet`, `testnet`. **Mainnet is never
+allowed**: `parseCluster` in `packages/chain` rejects anything else, and nothing here should be bent around that.
+
+## 1. Tools to install
+
+| Tool | Install | Check |
+| --- | --- | --- |
+| Rust (stable) | `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \| sh` | `rustc --version`, `cargo --version` |
+| Solana CLI (Agave) | follow https://solana.com/docs/intro/installation, then add `~/.local/share/solana/install/active_release/bin` to `PATH` | `solana --version`, `solana-test-validator --version` |
+| Anchor (via `avm`) | `cargo install --git https://github.com/coral-xyz/anchor avm --force`, then `avm install latest && avm use latest` | `anchor --version` |
+| Node and pnpm | already required by the repo | `pnpm --version` |
+
+Pick an Anchor version that matches the Solana CLI; the program (C3) pins the exact versions in `apps/chain`.
+
+## 2. Keys
+
+Create a wallet for local use. Never commit a keypair and never log one (SPEC 7.4).
+
+```sh
+solana-keygen new --outfile ~/.config/solana/cinderpit-dev.json
+solana config set --keypair ~/.config/solana/cinderpit-dev.json
+```
+
+The server's settle authority key is read from `SETTLE_KEYPAIR_PATH`. It should hold only enough SOL for fees.
+
+## 3. Start a local validator
+
+```sh
+solana config set --url localhost
+solana-test-validator --reset          # leave running in its own terminal; ledger goes to ./test-ledger
+```
+
+`test-ledger/` must stay out of git.
+
+## 4. Airdrop test SOL
+
+```sh
+solana airdrop 10                          # to the configured keypair
+solana airdrop 2 <PUBKEY>                  # to another wallet
+solana balance <PUBKEY>
+```
+
+On devnet and testnet airdrops are rate limited. If one fails, retry with a smaller amount or later; the web
+client's dev wallet has an airdrop button for devnet.
+
+## 5. Switch clusters
+
+```sh
+solana config set --url localhost   # localnet
+solana config set --url devnet
+solana config set --url testnet
+solana config get                   # confirm before sending anything
+```
+
+Do not set `mainnet-beta`. The web client picks the cluster from `VITE_SOLANA_CLUSTER` (default `localnet`);
+valid values are `localnet`, `devnet`, `testnet`. Deploy with `anchor deploy --provider.cluster <cluster>`
+from `apps/chain` with the same three names.
+
+## 6. Account layout (SPEC 7.4)
+
+- **`Config`**: settle authority, fee in basis points (capped at 500), treasury.
+- **`Match`** PDA, seeds `["match", match_id]` (`match_id` is a u64, little-endian, see `matchAddress` in
+  `packages/chain`): stake in lamports, 2 to 6 players, state (`Open`, `Locked`, `Settled`, `Cancelled`),
+  a settle deadline, a result hash.
+
+## 7. Instructions (SPEC 7.4)
+
+| Instruction | Who | Effect |
+| --- | --- | --- |
+| `create_match` | creator | opens a `Match` with stake and player limits |
+| `join_match` | player | deposits the exact stake, once per player |
+| `leave_match` | player | withdraws the stake, only before lock |
+| `lock_match` | see program | moves `Open` to `Locked` |
+| `settle(winner, result_hash)` | settle authority only | pays the winner, pays the fee, closes accounts |
+| `refund` | anyone | after the deadline, if not settled, returns stakes |
+
+Invariants: exact stake, no double join, winner is a member, settle once, lamports conserved
+(pot = payout + fee), accounts closed after payout.
+
+## 8. What is tested where
+
+| Layer | Where | How | In `pnpm test` |
+| --- | --- | --- | --- |
+| Program rules and invariants | `apps/chain` (Rust) | in-process (litesvm or program-test), no network | no; run by `scripts/check-chain.mjs` (`cargo test`) |
+| Cluster allowlist, pot and fee math, PDA derivation, instruction builders, decoders | `packages/chain` | vitest, no I/O | yes |
+| Server settler and room flow | `apps/server` | vitest with a fake `Settler`, loopback only | yes |
+| Live airdrop and devnet end to end | `apps/chain/scripts/` | real validator or devnet | **no**, run by hand |
+
+`scripts/check-chain.mjs`: if `apps/chain/Cargo.toml` does not exist it prints a skip line and exits 0; if it
+exists and `cargo` is missing it fails; otherwise it runs `cargo test` in `apps/chain`.
+
+## 9. Wiring the check (needs a person)
+
+`roboto.toml` is protected, so the pipeline cannot edit it. A person must add `node scripts/check-chain.mjs`
+to the checks list there.
