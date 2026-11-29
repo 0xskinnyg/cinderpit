@@ -36,6 +36,9 @@ importers:
 
   apps/server:
     dependencies:
+      '@cinderpit/chain':
+        specifier: workspace:*
+        version: link:../../packages/chain
       '@cinderpit/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol

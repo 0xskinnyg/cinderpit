@@ -1,14 +1,21 @@
 import { botInput, createBrain, createGame, snapshot, step, SPELLS } from "@cinderpit/sim";
 import type { Brain, Game, Input, MatchRecord, PlayerSpec, Snapshot } from "@cinderpit/sim";
-import { MatchRecorder } from "./matchRecord.js";
+import { BET_PRESET_LAMPORTS } from "@cinderpit/protocol";
 import type { ServerMessage } from "@cinderpit/protocol";
+import { computePayouts } from "@cinderpit/chain";
+import type { PayoutResult } from "@cinderpit/chain";
+import { MatchRecorder } from "./matchRecord.js";
 
 export const TICK_HZ = 30;
 export const TICK_MS = 1000 / TICK_HZ;
 export const MAX_CATCHUP_TICKS = 5;
 
 type PlayerInfo = { id: number; name: string; color?: number; bot?: boolean };
-type Member = { id: number; name: string; warlock: number; seq: number; pending: Input | null };
+type Member = { id: number; name: string; warlock: number; seq: number; pending: Input | null; color: number; balance: bigint; bet: bigint | null };
+
+/** Default fake balance for a joining player: 100 SOL. */
+export const DEFAULT_FAKE_BALANCE = 100_000_000_000n;
+const BET_PRESETS = new Set<string>(BET_PRESET_LAMPORTS);
 
 export interface RoomOptions {
   seed: number;
@@ -54,7 +61,7 @@ export class Room {
   }
 
   private infos(): PlayerInfo[] {
-    return this.members.map((m, i) => ({ id: m.id, name: m.name, color: i }));
+    return this.members.map((m) => ({ id: m.id, name: m.name, color: m.color }));
   }
 
   private broadcastLobby(): void {
@@ -63,13 +70,22 @@ export class Room {
   }
 
   /** Add a player before the match starts. The first joiner is the host. */
-  join(playerId: number, name: string): boolean {
+  join(playerId: number, name: string, fakeBalance: bigint = DEFAULT_FAKE_BALANCE): boolean {
     if (this.started || this.members.length >= this.seats || this.members.some((m) => m.id === playerId)) return false;
-    this.members.push({ id: playerId, name, warlock: -1, seq: 0, pending: null });
+    this.members.push({ id: playerId, name, warlock: -1, seq: 0, pending: null, color: this.freeColor(), balance: fakeBalance, bet: null });
     if (this.hostId < 0) this.hostId = playerId;
     this.send(playerId, { type: "welcome", id: playerId, token: "" });
     this.broadcastLobby();
+    this.broadcastBets();
     return true;
+  }
+
+  /** Lowest colour index no current member holds, so colours stay put when someone leaves. */
+  private freeColor(): number {
+    const used = new Set(this.members.map((m) => m.color));
+    let c = 0;
+    while (used.has(c)) c++;
+    return c;
   }
 
   /** Remove a player. Before start this frees the seat; after start the warlock simply stops getting input. */
@@ -79,7 +95,52 @@ export class Room {
     this.members.splice(i, 1);
     this.outbox.delete(playerId);
     if (this.hostId === playerId) this.hostId = this.members[0]?.id ?? -1;
-    if (!this.started) this.broadcastLobby();
+    if (!this.started) { this.broadcastLobby(); this.broadcastBets(); }
+  }
+
+  private reject(playerId: number, code: string, message: string): false {
+    this.send(playerId, { type: "error", code, message });
+    return false;
+  }
+
+  /** Bets in lobby order, with shares in bps that always sum to 10000 (remainder to the largest bet). */
+  private betEntries(): { playerId: number; color: number; amountLamports: string; shareBps: number }[] {
+    const bets = this.members.filter((m) => m.bet !== null).map((m) => ({ m, color: m.color }));
+    const pool = bets.reduce((s, x) => s + x.m.bet!, 0n);
+    const shares = bets.map((x) => Number((x.m.bet! * 10000n) / pool));
+    if (bets.length > 0) {
+      let largest = 0;
+      bets.forEach((x, i) => { if (x.m.bet! > bets[largest]!.m.bet!) largest = i; });
+      shares[largest]! += 10000 - shares.reduce((a, b) => a + b, 0);
+    }
+    return bets.map((x, i) => ({ playerId: x.m.id, color: x.color, amountLamports: x.m.bet!.toString(), shareBps: shares[i]! }));
+  }
+
+  /** Sum of all bets in lamports. */
+  get pool(): bigint { return this.members.reduce((s, m) => s + (m.bet ?? 0n), 0n); }
+
+  private broadcastBets(): void {
+    const msg: ServerMessage = { type: "bets", entries: this.betEntries(), poolLamports: this.pool.toString() };
+    for (const m of this.members) this.send(m.id, msg);
+  }
+
+  /** Place or replace a player's fake bet. Lobby only, presets only, and never above the fake balance. */
+  bet(playerId: number, amountLamports: string): boolean {
+    const m = this.members.find((x) => x.id === playerId);
+    if (!m) return false;
+    if (this.started) return this.reject(playerId, "bets_locked", "bets are locked once the match starts");
+    if (!BET_PRESETS.has(amountLamports)) return this.reject(playerId, "bad_bet", "amount is not a preset");
+    const amount = BigInt(amountLamports);
+    if (amount > m.balance) return this.reject(playerId, "insufficient_balance", "bet exceeds balance");
+    m.bet = amount;
+    this.broadcastBets();
+    return true;
+  }
+
+  /** Settlement figures for the given winning players, from the bets locked at start. */
+  settle(winnerPlayerIds: readonly number[]): PayoutResult {
+    const bets = this.members.filter((m) => m.bet !== null).map((m) => ({ playerId: String(m.id), lamports: m.bet! }));
+    return computePayouts(bets, winnerPlayerIds.map(String));
   }
 
   /** Host only. Fills empty seats with bots and creates the game. */
@@ -89,14 +150,17 @@ export class Room {
       this.send(playerId, { type: "error", code: "not_host", message: "only the host can start" });
       return false;
     }
-    const specs: PlayerSpec[] = this.members.map((m) => ({ name: m.name }));
-    const botCount = Math.max(0, this.seats - specs.length);
-    for (let b = 0; b < botCount; b++) specs.push({ name: `Bot ${b + 1}`, bot: true });
+    // Seat each member at the warlock index equal to their lobby colour (the sim colours by index), bots in the gaps.
+    const seatCount = Math.max(this.seats, ...this.members.map((m) => m.color + 1));
+    const seatOf: (Member | null)[] = Array.from({ length: seatCount }, () => null);
+    for (const m of this.members) seatOf[m.color] = m;
+    let botNo = 0;
+    const specs: PlayerSpec[] = seatOf.map((m) => (m ? { name: m.name } : { name: `Bot ${++botNo}`, bot: true }));
     const g = createGame(specs, { seed: this.seed });
     this.game = g;
     this.recorder = new MatchRecorder(this.seed, specs);
-    this.members.forEach((m, i) => { m.warlock = i; });
-    for (let i = this.members.length; i < g.warlocks.length; i++) this.brains.set(i, createBrain(this.seed, i));
+    for (const m of this.members) m.warlock = m.color;
+    seatOf.forEach((m, i) => { if (!m) this.brains.set(i, createBrain(this.seed, i)); });
     const players: PlayerInfo[] = g.warlocks.map((w) => {
       const m = this.members.find((x) => x.warlock === w.id);
       return m ? { id: w.id, name: w.name, color: w.color } : { id: w.id, name: w.name, color: w.color, bot: true };
