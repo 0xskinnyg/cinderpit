@@ -89,7 +89,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   Server sends a nonce, the client signs it (ed25519), the server verifies with `tweetnacl` and binds the session
   token to the public key. Nonces are single use and expire after 60 s. Add the messages to `packages/protocol`.
   Test replayed, expired and wrong-key signatures.
-- [ ] C7 Wagered rooms in the room flow (after: C5, C6, O8)
+- [x] C7 Wagered rooms in the room flow (after: C5, C6, O8)
   Create Wagered Room with a stake (limits from env, default 0.01 to 1 SOL on devnet), join, deposit, start only
   when all seats are paid. A dropped paid player is replaced by a bot and the pot still goes to the winner of the
   match. Test the state machine with the fake Settler and a fake clock.
