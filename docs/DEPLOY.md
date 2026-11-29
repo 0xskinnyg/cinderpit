@@ -110,6 +110,25 @@ play.example.com {
 
 Then `sudo systemctl reload caddy`. Point the Vercel client at it with `VITE_SERVER_URL=wss://play.example.com`.
 
+## Capacity guideline
+
+Measured with `pnpm --filter @cinderpit/server load` (`apps/server/scripts/load.ts`): the server on loopback, 20 rooms of
+4 bot clients (80 players) for 60 s, bots sending inputs at 20 Hz. Change the run with `ROOMS` and `SECONDS`.
+Matches that end are re-queued, so the room count stays at 20.
+
+| Measure | Result |
+| --- | --- |
+| Tick time p50 (server loop, 30 Hz) | 4.2 ms |
+| Tick time p99 | 9.5 ms |
+| Bytes per second per player (server to client) | about 35 KB/s |
+| Dropped inputs | 0 |
+
+Machine: Apple M4, 10 cores, 16 GiB, Node v23.8.0, macOS. The load generator ran on the same machine as the server, so
+treat the tick times as a rough upper bound for one server process. The budget per tick is 33.3 ms: 20 rooms use about
+13% of it at p50 and 29% at p99. Rule of thumb: one process holds 20 rooms comfortably; stay under about 60 rooms
+(`MAX_ROOMS`) before you re-measure on the real host, and re-run the script after any change to the sim or the snapshot size.
+Plan bandwidth at about 35 KB/s per player, so 80 players is roughly 2.8 MB/s out.
+
 ## Rolling back
 
 - Fly: `fly releases` to find the last good version, then `fly deploy --image <image from that release>`

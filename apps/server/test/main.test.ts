@@ -47,6 +47,20 @@ describe("server over loopback", () => {
   });
 });
 
+describe("tick timing", () => {
+  it("reports each loop tick's duration from the injected clock", async () => {
+    const seen: number[] = [];
+    let t = 0;
+    running = await startServer({
+      config: parseConfig({ PORT: "0" }), distDir: tmpdir(), logger: { log: () => {} },
+      tickClock: () => (t += 5), onTickMs: (ms) => seen.push(ms),
+    });
+    await new Promise((r) => setTimeout(r, 120));
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((ms) => ms === 5)).toBe(true);
+  });
+});
+
 describe("fsReader", () => {
   it("refuses paths that escape the root and directories", () => {
     const root = mkdtempSync(join(tmpdir(), "cp-"));
