@@ -14,7 +14,7 @@ must pass, every guard has a test, no real network in tests (loopback 127.0.0.1 
 - [x] ASK-5 Payout math, pure, in bigint lamports: the pool is the sum of all bets placed before the start. Platform fee 5% and revenue share 2% come off the pool. The reward is relative to what the player bet. Write the exact formula in docs/ECONOMY.md, test that payouts plus fees always equal the pool, and note in your report that SPEC 7.4 caps the fee at 500 bps, so the owner must update it. Works with fake bets now and the Solana pool later.
 - [x] ASK-6 Agent play: a player can play the game themself OR let their agent play for them. In wagered matches the agent still bets from, and pays the Solana fees with, the player's wallet. Start with apps/agent, a CLI that joins a room over the same protocol as the browser with the player's identity and plays with the sim's bot brain, so an LLM brain can come later. Test it against a loopback server.
 - [x] ASK-2 Error: [STATIC_BUILD_NO_OUT_DIR] No Output Directory named dist found after the Build completed. Configure the Output Directory in your Project Settings. Alternatively, configure vercel.json#outputDirectory.
-- [ ] ASK-1 Im deploying Cinderpit to vercel as we speak, so no need to configure from the CLI or wait for human action.
+- [x] ASK-1 Im deploying Cinderpit to vercel as we speak, so no need to configure from the CLI or wait for human action.
 - [x] O1 `packages/protocol`: the wire messages
   New workspace package `@cinderpit/protocol` (no I/O). zod schemas and inferred types for client to server
   `hello {name, token?}`, `create`, `join {code}`, `quickplay`, `ready`, `input {seq, move?, cast?}`, `ping {t}`,
