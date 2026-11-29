@@ -1,5 +1,6 @@
 import { botInput, createBrain, createGame, snapshot, step, SPELLS } from "@cinderpit/sim";
-import type { Brain, Game, Input, PlayerSpec, Snapshot } from "@cinderpit/sim";
+import type { Brain, Game, Input, MatchRecord, PlayerSpec, Snapshot } from "@cinderpit/sim";
+import { MatchRecorder } from "./matchRecord.js";
 import type { ServerMessage } from "@cinderpit/protocol";
 
 export const TICK_HZ = 30;
@@ -32,12 +33,16 @@ export class Room {
   private lastMs: number | null = null;
   private acc = 0;
   private ended = false;
+  private recorder: MatchRecorder | null = null;
 
   constructor(opts: RoomOptions) {
     this.seed = opts.seed;
     this.seats = opts.seats ?? 4;
     this.code = opts.code ?? "ROOM";
   }
+
+  /** The finished match record, or null while the match is not over. */
+  get record(): MatchRecord | null { return this.ended && this.recorder ? this.recorder.record() : null; }
 
   get started(): boolean { return this.game !== null; }
   get host(): number { return this.hostId; }
@@ -89,6 +94,7 @@ export class Room {
     for (let b = 0; b < botCount; b++) specs.push({ name: `Bot ${b + 1}`, bot: true });
     const g = createGame(specs, { seed: this.seed });
     this.game = g;
+    this.recorder = new MatchRecorder(this.seed, specs);
     this.members.forEach((m, i) => { m.warlock = i; });
     for (let i = this.members.length; i < g.warlocks.length; i++) this.brains.set(i, createBrain(this.seed, i));
     const players: PlayerInfo[] = g.warlocks.map((w) => {
@@ -138,6 +144,7 @@ export class Room {
       m.pending = null;
     }
     for (const [id, brain] of this.brains) inputs[id] = botInput(g, id, brain);
+    this.recorder?.tick(inputs);
     step(g, inputs);
     const snap = snapshot(g);
     for (const m of this.members) {
