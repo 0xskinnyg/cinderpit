@@ -11,7 +11,7 @@ export const TICK_MS = 1000 / TICK_HZ;
 export const MAX_CATCHUP_TICKS = 5;
 
 type PlayerInfo = { id: number; name: string; color?: number; bot?: boolean };
-type Member = { id: number; name: string; warlock: number; seq: number; pending: Input | null; color: number; balance: bigint; bet: bigint | null };
+type Member = { id: number; name: string; warlock: number; seq: number; pending: Input | null; awaySince: number | null; color: number; balance: bigint; bet: bigint | null };
 
 /** Default fake balance for a joining player: 100 SOL. */
 export const DEFAULT_FAKE_BALANCE = 100_000_000_000n;
@@ -22,7 +22,11 @@ export interface RoomOptions {
   /** Total seats (humans + bots) once the match starts. */
   seats?: number;
   code?: string;
+  /** How long a dropped player keeps the seat, in ms. After that the seat is permanently a bot. Default 30000. */
+  reconnectGraceMs?: number;
 }
+
+export const DEFAULT_RECONNECT_GRACE_MS = 30_000;
 
 const MISSILE_KINDS = ["fireball", "boomerang", "orb"] as const;
 const ZONE_KINDS = ["lightning", "meteor", "well"] as const;
@@ -32,6 +36,7 @@ export class Room {
   readonly seed: number;
   readonly seats: number;
   readonly code: string;
+  readonly reconnectGraceMs: number;
   game: Game | null = null;
   private members: Member[] = [];
   private hostId = -1;
@@ -46,6 +51,7 @@ export class Room {
     this.seed = opts.seed;
     this.seats = opts.seats ?? 4;
     this.code = opts.code ?? "ROOM";
+    this.reconnectGraceMs = opts.reconnectGraceMs ?? DEFAULT_RECONNECT_GRACE_MS;
   }
 
   /** The finished match record, or null while the match is not over. */
@@ -72,7 +78,7 @@ export class Room {
   /** Add a player before the match starts. The first joiner is the host. */
   join(playerId: number, name: string, fakeBalance: bigint = DEFAULT_FAKE_BALANCE): boolean {
     if (this.started || this.members.length >= this.seats || this.members.some((m) => m.id === playerId)) return false;
-    this.members.push({ id: playerId, name, warlock: -1, seq: 0, pending: null, color: this.freeColor(), balance: fakeBalance, bet: null });
+    this.members.push({ id: playerId, name, warlock: -1, seq: 0, pending: null, awaySince: null, color: this.freeColor(), balance: fakeBalance, bet: null });
     if (this.hostId < 0) this.hostId = playerId;
     this.send(playerId, { type: "welcome", id: playerId, token: "" });
     this.broadcastLobby();
@@ -96,6 +102,51 @@ export class Room {
     this.outbox.delete(playerId);
     if (this.hostId === playerId) this.hostId = this.members[0]?.id ?? -1;
     if (!this.started) { this.broadcastLobby(); this.broadcastBets(); }
+  }
+
+  /** True when the player holds a seat in a started match and is currently away (a bot plays the warlock). */
+  isAway(playerId: number): boolean {
+    return this.members.find((m) => m.id === playerId)?.awaySince != null;
+  }
+
+  /**
+   * A player's connection dropped. Before start the seat is freed. After start the seat is kept for the grace
+   * period and a bot plays the warlock. A repeat call does not restart the timer.
+   */
+  disconnect(playerId: number, nowMs: number): void {
+    const m = this.members.find((x) => x.id === playerId);
+    if (!m) return;
+    if (!this.started) return this.leave(playerId);
+    if (m.awaySince !== null) return;
+    m.awaySince = nowMs;
+    m.pending = null;
+    this.outbox.delete(playerId);
+    this.brains.set(m.warlock, createBrain(this.seed, m.warlock));
+  }
+
+  /**
+   * Gives the seat back to an away player and queues a fresh snapshot for them. Returns false when the player
+   * is not away, or when the grace period has run out (the seat then stays a bot).
+   */
+  reconnect(playerId: number, nowMs: number): boolean {
+    const g = this.game;
+    const m = this.members.find((x) => x.id === playerId);
+    if (!g || !m || m.awaySince === null) return false;
+    if (nowMs - m.awaySince >= this.reconnectGraceMs) {
+      this.expire(m);
+      return false;
+    }
+    m.awaySince = null;
+    this.brains.delete(m.warlock);
+    this.send(m.id, toSnapMessage(snapshot(g), m.seq));
+    return true;
+  }
+
+  /** The away seat becomes permanently bot-controlled: the member goes, the bot brain stays. */
+  private expire(m: Member): void {
+    this.members = this.members.filter((x) => x !== m);
+    this.outbox.delete(m.id);
+    if (this.hostId === m.id) this.hostId = this.members[0]?.id ?? -1;
   }
 
   private reject(playerId: number, code: string, message: string): false {
@@ -190,6 +241,9 @@ export class Room {
   advance(nowMs: number): Map<number, ServerMessage[]> {
     const g = this.game;
     if (g) {
+      for (const m of [...this.members]) {
+        if (m.awaySince !== null && nowMs - m.awaySince >= this.reconnectGraceMs) this.expire(m);
+      }
       if (this.lastMs === null) this.lastMs = nowMs;
       this.acc += Math.max(0, nowMs - this.lastMs);
       this.lastMs = nowMs;
@@ -204,6 +258,7 @@ export class Room {
   private tick(g: Game): void {
     const inputs: Record<number, Input | undefined> = {};
     for (const m of this.members) {
+      if (m.awaySince !== null) continue;
       if (m.pending) inputs[m.warlock] = m.pending;
       m.pending = null;
     }
@@ -212,6 +267,7 @@ export class Room {
     step(g, inputs);
     const snap = snapshot(g);
     for (const m of this.members) {
+      if (m.awaySince !== null) continue;
       this.send(m.id, toSnapMessage(snap, m.seq));
       if (g.events.length > 0) this.send(m.id, { type: "events", tick: g.tick, events: g.events });
       if (g.matchWinner >= 0 && !this.ended) this.send(m.id, { type: "end", winner: g.matchWinner });

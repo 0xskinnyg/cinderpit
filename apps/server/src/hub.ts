@@ -31,6 +31,13 @@ interface Session {
   queued: boolean;
 }
 
+/** A seat in a started match, kept by token so a dropped player can come back. */
+interface Seat {
+  room: Room;
+  playerId: number;
+  name: string;
+}
+
 const TOKEN_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 const TOKEN_LENGTH = 24;
 const CODE_ATTEMPTS = 50;
@@ -40,6 +47,8 @@ export class Hub {
   private sessions = new Map<number, Session>();
   private rooms = new Map<string, Room>();
   private matchmaker = new Matchmaker();
+  private seats = new Map<string, Seat>();
+  private closing = false;
   private nextId = 1;
   /** Time of the latest `advance`; quick-play waits are measured from it. */
   private lastNow = 0;
@@ -64,12 +73,13 @@ export class Hub {
     for (const g of this.matchmaker.poll(nowMs)) this.openQuickplayRoom(g.playerIds);
     for (const [code, room] of this.rooms) {
       this.deliver(room.advance(nowMs));
-      if (room.record !== null) this.dropRoom(code, room);
+      if (room.record !== null || (room.started && room.playerIds.length === 0)) this.dropRoom(code, room);
     }
   }
 
   /** Tells every client the server is going away and closes their sockets. */
   shutdown(): void {
+    this.closing = true;
     for (const s of [...this.sessions.values()]) {
       this.sendTo(s, { type: "error", code: "shutting_down", message: "server is shutting down" });
       s.socket.close(1001, "server shutting down");
@@ -120,6 +130,8 @@ export class Hub {
     }
     if (m.type === "hello") {
       if (s.name !== null) return this.fail(s, "already_hello", "hello already received");
+      const seat = m.token !== undefined ? this.findSeat(m.token) : undefined;
+      if (seat && this.resume(s, m.token!, seat, m.name)) return;
       s.name = m.name;
       this.sendTo(s, { type: "welcome", id: s.id, token: s.token });
       return;
@@ -164,6 +176,44 @@ export class Hub {
     }
   }
 
+  private findSeat(token: string): Seat | undefined {
+    const kept = this.seats.get(token);
+    if (kept) return kept;
+    for (const x of this.sessions.values()) {
+      if (x.token === token && x.room?.started) return { room: x.room, playerId: x.id, name: x.name ?? "" };
+    }
+    return undefined;
+  }
+
+  /** Rebinds a new socket to an away seat. False when the seat is gone, which makes this a new session. */
+  private resume(s: Session, token: string, seat: Seat, name: string): boolean {
+    const away = seat.room.isAway(seat.playerId);
+    const old = this.sessions.get(seat.playerId);
+    if (!away && !old) {
+      this.seats.delete(token);
+      return false;
+    }
+    if (old) {
+      // The old socket is still open: the new one replaces it.
+      this.sessions.delete(old.id);
+      old.socket.close(4000, "replaced by a new connection");
+      seat.room.disconnect(seat.playerId, this.lastNow);
+    }
+    if (!seat.room.reconnect(seat.playerId, this.lastNow)) {
+      this.seats.delete(token);
+      return false;
+    }
+    this.sessions.delete(s.id);
+    s.id = seat.playerId;
+    s.name = name;
+    s.token = token;
+    s.room = seat.room;
+    this.sessions.set(s.id, s);
+    this.sendTo(s, { type: "welcome", id: s.id, token });
+    this.deliver(seat.room.drain());
+    return true;
+  }
+
   private openRoom(): Room | null {
     if (this.rooms.size >= this.opts.maxRooms) return null;
     for (let i = 0; i < CODE_ATTEMPTS; i++) {
@@ -199,14 +249,19 @@ export class Hub {
 
   private dropRoom(code: string, room: Room): void {
     this.rooms.delete(code);
+    for (const [t, seat] of this.seats) if (seat.room === room) this.seats.delete(t);
     for (const s of this.sessions.values()) if (s.room === room) s.room = null;
   }
 
   private onClose(s: Session): void {
-    if (!this.sessions.delete(s.id)) return;
+    if (this.sessions.get(s.id) !== s) return;
+    this.sessions.delete(s.id);
     if (s.queued) this.matchmaker.leave(s.id);
     const room = s.room;
-    if (room) {
+    if (room && room.started && !this.closing) {
+      room.disconnect(s.id, this.lastNow);
+      this.seats.set(s.token, { room, playerId: s.id, name: s.name ?? "" });
+    } else if (room) {
       room.leave(s.id);
       this.deliver(room.drain());
       if (room.playerIds.length === 0) this.rooms.delete(room.code);
