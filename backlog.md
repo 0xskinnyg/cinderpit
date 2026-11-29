@@ -31,7 +31,8 @@ must pass, every guard has a test, no real network in tests (loopback 127.0.0.1 
   sockets inside). Validate every input: finite numbers, move target within 40 tiles of the arena centre, one
   cast per tick, unknown spell ignored. Test with a fake clock and fake players: determinism for the same
   inputs, catch-up cap, invalid input is dropped and counted, bots take over a leaving player.
-- [ ] O4 WebSocket server (after: O3)
+- [!] O4 WebSocket server (after: O3)
+  Roboto: it was not approved after 3 rounds. Last feedback: 1. In `enter`, remove the empty-room cleanup on failed join and the `?? "player"` fallback. Use `c.name!` with a comment, or make the `enter` signature take the name. 2. For `flush`'s `if (c)`: if it can really be reached (the leaving player in `leaveRoom`), add a test that hits it. If not, remove it. 3. For `send`'s `e.ok`: encode failure should not be swallowed. Either add a test with a message that fails to encode, or throw. 4. Re-run `pnpm typecheck && pnpm test && pnpm build`, then commit separately with a conventional message and no Co-Authored-By line. (branch roboto/o4-websocket-server-11291514)
   `apps/server/src/main.ts`: Node `ws` server. `PORT`, `MAX_ROOMS`, `ALLOWED_ORIGINS` come from the environment
   (parse and validate with zod, fail fast with a clear message). Room codes are 5 letters from an alphabet
   without lookalikes. `GET /healthz` returns 200 `{ok:true, rooms, players}`. Handle SIGTERM by telling clients
