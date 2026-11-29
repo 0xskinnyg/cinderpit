@@ -7,8 +7,9 @@ WORKDIR /repo
 COPY . .
 RUN pnpm install --frozen-lockfile
 RUN pnpm build
-# --legacy: copy the workspace packages into the deploy tree (pnpm 9 behaviour); production deps only.
-RUN pnpm --filter @cinderpit/server deploy --legacy --prod /out/server
+# pnpm 9: deploy copies the workspace packages and installs production deps only.
+# (pnpm 10 needs different deploy flags; keep the pinned version above in step with this line.)
+RUN pnpm --filter @cinderpit/server deploy --prod /out/server
 
 # ---- runtime: no pnpm, no dev dependencies, non-root
 FROM node:22-slim AS runtime

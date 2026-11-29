@@ -20,6 +20,13 @@ describe("deploy files", () => {
     const ignore = root(".dockerignore");
     for (const p of ["node_modules", ".git", "*-keypair.json", ".env"]) expect(ignore).toContain(p);
   });
+  it("the deploy command fits the pinned pnpm major (9: no --legacy)", () => {
+    const d = root("Dockerfile");
+    const major = Number(/pnpm@(\d+)\./.exec(d)?.[1]);
+    expect(major).toBe(9);
+    expect(d).not.toContain("--legacy");
+    expect(d).toContain("pnpm --filter @cinderpit/server deploy --prod /out/server");
+  });
   it("fly.toml holds no secrets", () => {
     expect(root("fly.toml")).not.toMatch(/keypair|secret_key|private_key|password|token\s*=/i);
   });
