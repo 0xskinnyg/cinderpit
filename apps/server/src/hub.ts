@@ -273,6 +273,11 @@ export class Hub {
         });
         return;
       }
+      case "buy": {
+        if (!s.room) return this.fail(s, "not_in_room", "not in a room");
+        s.room.buy(s.id, m.item);
+        return;
+      }
       default:
         this.fail(s, "unsupported", "message not supported");
     }
