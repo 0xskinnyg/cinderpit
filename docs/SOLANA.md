@@ -95,3 +95,10 @@ exists and `cargo` is missing it fails; otherwise it runs `cargo test` in `apps/
 
 `roboto.toml` is protected, so the pipeline cannot edit it. A person must add `node scripts/check-chain.mjs`
 to the checks list there.
+
+## 10. Regenerating the TypeScript fixtures
+
+`packages/chain/test/fixtures/chain.json` holds the instruction data, account metas and `Config`/`Match` account
+bytes written by `apps/chain/programs/cinderpit/tests/fixtures.rs`. `cargo test` fails if the committed file is
+stale. After changing the program, run `cd apps/chain && CINDERPIT_WRITE_FIXTURES=1 cargo test --test fixtures`
+and commit the result. The `packages/chain` tests compare the builders and decoders against it byte for byte.
