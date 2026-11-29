@@ -1,0 +1,215 @@
+import { decode, encode } from "@cinderpit/protocol";
+import type { ClientMessage, ServerMessage } from "@cinderpit/protocol";
+import { Room } from "./room.js";
+import { Matchmaker } from "./matchmaker.js";
+import { makeRoomCode } from "./roomCode.js";
+
+/** The only thing the Hub needs from a socket. The `ws` adapter lives in main.ts. */
+export interface HubSocket {
+  send(text: string): void;
+  close(code: number, reason: string): void;
+}
+
+/** Handlers the transport calls for one connected socket. */
+export interface HubConnection {
+  message(text: string): void;
+  close(): void;
+}
+
+export interface HubOptions {
+  maxRooms: number;
+  /** Float in [0, 1), like Math.random. Used for room codes, seeds and tokens. */
+  rand: () => number;
+}
+
+interface Session {
+  id: number;
+  socket: HubSocket;
+  name: string | null;
+  token: string;
+  room: Room | null;
+  queued: boolean;
+}
+
+const TOKEN_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+const TOKEN_LENGTH = 24;
+const CODE_ATTEMPTS = 50;
+
+/** Maps sockets to Room calls. No timers and no clock: the caller drives `advance(nowMs)`. */
+export class Hub {
+  private sessions = new Map<number, Session>();
+  private rooms = new Map<string, Room>();
+  private matchmaker = new Matchmaker();
+  private nextId = 1;
+  /** Time of the latest `advance`; quick-play waits are measured from it. */
+  private lastNow = 0;
+
+  constructor(private readonly opts: HubOptions) {}
+
+  get roomCount(): number { return this.rooms.size; }
+  get playerCount(): number { return this.sessions.size; }
+
+  connect(socket: HubSocket): HubConnection {
+    const s: Session = { id: this.nextId++, socket, name: null, token: this.makeToken(), room: null, queued: false };
+    this.sessions.set(s.id, s);
+    return {
+      message: (text) => this.onMessage(s, text),
+      close: () => this.onClose(s),
+    };
+  }
+
+  /** Forms quick-play groups, runs every room and delivers what they produced. */
+  advance(nowMs: number): void {
+    this.lastNow = nowMs;
+    for (const g of this.matchmaker.poll(nowMs)) this.openQuickplayRoom(g.playerIds);
+    for (const [code, room] of this.rooms) {
+      this.deliver(room.advance(nowMs));
+      if (room.record !== null) this.dropRoom(code, room);
+    }
+  }
+
+  /** Tells every client the server is going away and closes their sockets. */
+  shutdown(): void {
+    for (const s of [...this.sessions.values()]) {
+      this.sendTo(s, { type: "error", code: "shutting_down", message: "server is shutting down" });
+      s.socket.close(1001, "server shutting down");
+      this.onClose(s);
+    }
+  }
+
+  private makeToken(): string {
+    let t = "";
+    for (let i = 0; i < TOKEN_LENGTH; i++) {
+      t += TOKEN_ALPHABET[Math.min(TOKEN_ALPHABET.length - 1, Math.floor(this.opts.rand() * TOKEN_ALPHABET.length))];
+    }
+    return t;
+  }
+
+  private sendTo(s: Session, m: ServerMessage): void {
+    const e = encode(m);
+    if (e.ok) s.socket.send(e.text);
+  }
+
+  private fail(s: Session, code: string, message: string): void {
+    this.sendTo(s, { type: "error", code, message });
+  }
+
+  private deliver(out: Map<number, ServerMessage[]>): void {
+    for (const [id, msgs] of out) {
+      const s = this.sessions.get(id);
+      if (!s) continue;
+      // The Hub already sent `welcome` (with the token) on hello.
+      for (const m of msgs) if (m.type !== "welcome") this.sendTo(s, m);
+    }
+  }
+
+  private onMessage(s: Session, text: string): void {
+    if (!this.sessions.has(s.id)) return;
+    const d = decode(text);
+    if (!d.ok) {
+      this.fail(s, d.error.code, d.error.message);
+      return;
+    }
+    this.handle(s, d.msg as ClientMessage);
+  }
+
+  private handle(s: Session, m: ClientMessage): void {
+    if (m.type === "ping") {
+      this.sendTo(s, { type: "pong", t: m.t });
+      return;
+    }
+    if (m.type === "hello") {
+      if (s.name !== null) return this.fail(s, "already_hello", "hello already received");
+      s.name = m.name;
+      this.sendTo(s, { type: "welcome", id: s.id, token: s.token });
+      return;
+    }
+    if (s.name === null) return this.fail(s, "no_hello", "send hello first");
+    switch (m.type) {
+      case "create": {
+        if (s.room || s.queued) return this.fail(s, "already_in_room", "already in a room or queue");
+        const room = this.openRoom();
+        if (!room) return this.fail(s, "server_full", "no free rooms");
+        this.seat(room, s);
+        return;
+      }
+      case "join": {
+        if (s.room || s.queued) return this.fail(s, "already_in_room", "already in a room or queue");
+        const room = this.rooms.get(m.code.toUpperCase());
+        if (!room) return this.fail(s, "unknown_room", "no room with that code");
+        if (!this.seat(room, s)) this.fail(s, "room_unavailable", "room is full or already started");
+        return;
+      }
+      case "quickplay": {
+        if (s.room || s.queued) return this.fail(s, "already_in_room", "already in a room or queue");
+        s.queued = true;
+        this.matchmaker.enqueue(s.id, this.lastNow);
+        return;
+      }
+      case "ready": {
+        if (!s.room) return this.fail(s, "not_in_room", "not in a room");
+        s.room.start(s.id);
+        this.deliver(s.room.drain());
+        return;
+      }
+      case "input": {
+        s.room?.queueInput(s.id, m.seq, {
+          ...(m.move ? { move: m.move } : {}),
+          ...(m.cast ? { cast: m.cast } : {}),
+        });
+        return;
+      }
+      default:
+        this.fail(s, "unsupported", "message not supported");
+    }
+  }
+
+  private openRoom(): Room | null {
+    if (this.rooms.size >= this.opts.maxRooms) return null;
+    for (let i = 0; i < CODE_ATTEMPTS; i++) {
+      const code = makeRoomCode(this.opts.rand);
+      if (this.rooms.has(code)) continue;
+      const room = new Room({ seed: Math.floor(this.opts.rand() * 0x7fffffff), code });
+      this.rooms.set(code, room);
+      return room;
+    }
+    return null;
+  }
+
+  private seat(room: Room, s: Session): boolean {
+    if (!room.join(s.id, s.name ?? "")) return false;
+    s.room = room;
+    this.deliver(room.drain());
+    return true;
+  }
+
+  private openQuickplayRoom(ids: number[]): void {
+    const members = ids.map((id) => this.sessions.get(id)).filter((x): x is Session => x !== undefined);
+    if (members.length === 0) return;
+    const room = this.openRoom();
+    for (const s of members) s.queued = false;
+    if (!room) {
+      for (const s of members) this.fail(s, "server_full", "no free rooms");
+      return;
+    }
+    for (const s of members) this.seat(room, s);
+    room.start(members[0]!.id);
+    this.deliver(room.drain());
+  }
+
+  private dropRoom(code: string, room: Room): void {
+    this.rooms.delete(code);
+    for (const s of this.sessions.values()) if (s.room === room) s.room = null;
+  }
+
+  private onClose(s: Session): void {
+    if (!this.sessions.delete(s.id)) return;
+    if (s.queued) this.matchmaker.leave(s.id);
+    const room = s.room;
+    if (room) {
+      room.leave(s.id);
+      this.deliver(room.drain());
+      if (room.playerIds.length === 0) this.rooms.delete(room.code);
+    }
+  }
+}
