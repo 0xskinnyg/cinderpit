@@ -42,6 +42,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@cinderpit/chain':
+        specifier: workspace:*
+        version: link:../../packages/chain
       '@cinderpit/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -51,6 +54,9 @@ importers:
       '@cinderpit/sim':
         specifier: workspace:*
         version: link:../../packages/sim
+      tweetnacl:
+        specifier: ^1.0.3
+        version: 1.0.3
 
   packages/chain:
     dependencies:
