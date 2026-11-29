@@ -41,6 +41,24 @@ command ran `pnpm build` (not `vite build` alone), since the `index.html` is pro
 Set `VITE_SERVER_URL=wss://your-server.example.com` in the Vercel project's environment variables and redeploy.
 Without it, the client uses the page's own host.
 
+## Owner's checklist: go live and smoke check
+
+The Fly deploy needs your Fly account, so these steps are instructions only; nothing here is run by the repo's automation.
+
+1. Deploy the image to Fly: `fly launch --no-deploy --copy-config` (first time), then `fly deploy`.
+2. Set `ALLOWED_ORIGINS` on Fly to the Vercel site origin (for example `https://your-site.vercel.app`, no trailing slash) in `fly.toml` `[env]`, then `fly deploy` again.
+3. In Vercel, set `VITE_SERVER_URL=wss://your-app.fly.dev` (Production environment).
+4. Redeploy the web client (Vercel Deployments, Redeploy; env vars are baked in at build time).
+5. Run the smoke script against the live site, with the same server URL:
+
+```sh
+VITE_SERVER_URL=wss://your-app.fly.dev pnpm smoke:prod https://your-site.vercel.app
+```
+
+It prints `PASS` or `FAIL <reason>` for each step and exits non-zero on any failure:
+`healthz` (GET `/healthz` returns 200 `ok`), `websocket` (opens with the site's `Origin`, so a wrong `ALLOWED_ORIGINS` fails here),
+and `snapshot` (hello, create a room, ready, then the first `snap` arrives). It is not part of `pnpm test`.
+
 ## Knowledge base for Vercel questions
 
 No login needed:

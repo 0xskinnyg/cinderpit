@@ -8,7 +8,8 @@
     "dev": "pnpm --filter @cinderpit/web dev",
     "build": "pnpm --filter @cinderpit/web build",
     "e2e:local": "vite-node apps/chain/scripts/e2e-local.ts",
-    "devnet": "vite-node scripts/devnet.ts"
+    "devnet": "vite-node scripts/devnet.ts",
+    "smoke:prod": "vite-node scripts/smoke-prod.ts"
   },
   "devDependencies": {
     "typescript": "5.9.3",
