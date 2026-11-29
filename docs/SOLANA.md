@@ -114,3 +114,28 @@ temp ledger with the program preloaded at its declared id, airdrops 10 SOL to an
 (throwaway in-memory keys), and always stops the validator and deletes the ledger. **The 2-player wagered match and
 the winner balance check (pot minus fee) are pending**: the pure check (`checkPayout`) exists in
 `e2e-lib.ts` but is not yet wired in. Not part of `pnpm test`.
+
+## 6. Devnet deploy (C10)
+
+Needs the Solana CLI and a built program (`cd apps/chain && cargo build-sbf`). Uses your CLI keypair
+(`SOLANA_KEYPAIR_PATH`, default `~/.config/solana/id.json`); the script only uses the path and prints the public key.
+
+```sh
+solana config set --url devnet
+pnpm devnet        # airdrops 2 SOL if the balance is low, then runs `solana program deploy`
+```
+
+The script refuses any cluster except devnet. It retries the airdrop with backoff (2 s doubling, 5 attempts).
+If the faucet is rate limited it does not fail: it prints advice and carries on. Then either:
+
+- request test SOL at https://faucet.solana.com for the authority address and run `pnpm devnet` again, or
+- wait a while (limits reset over time) and run it again.
+
+Check the deployment with `solana program show <PROGRAM_ID> --url devnet`.
+
+### Verified program id
+
+Program id in source (`declare_id!`): `DQwaCiVHkaWMc9uiBgPE7f9nkmb3zkfEjVfwVmnj3Sx2`.
+
+Devnet verified program id: **TODO, fill in after a person has run `pnpm devnet` and confirmed it with
+`solana program show`.** The first devnet match is a follow-up.
