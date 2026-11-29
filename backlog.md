@@ -76,7 +76,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   non-authority, refund before and after the deadline, lamport conservation, leave before and after lock.
   No guard without a test. Needs files outside `src` and `test` (Cargo.toml, Anchor.toml): if the guard
   blocks that, stop and say exactly which files you need.
-- [ ] C4 Instruction builders and decoders in `packages/chain` (after: C3)
+- [x] C4 Instruction builders and decoders in `packages/chain` (after: C3)
   Build every instruction and decode `Config` and `Match` accounts, matching the program's IDL byte for byte.
   Test with fixture bytes produced by the program tests (commit them under `packages/chain/test/fixtures`).
 - [ ] C5 `Settler` in the server (after: C4, O3)
