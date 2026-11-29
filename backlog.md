@@ -79,7 +79,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
 - [x] C4 Instruction builders and decoders in `packages/chain` (after: C3)
   Build every instruction and decode `Config` and `Match` accounts, matching the program's IDL byte for byte.
   Test with fixture bytes produced by the program tests (commit them under `packages/chain/test/fixtures`).
-- [ ] C5 `Settler` in the server (after: C4, O3)
+- [x] C5 `Settler` in the server (after: C4, O3)
   In `apps/server` a `Settler` interface: `openMatch`, `confirmDeposits`, `settle(winner, hash)`, `refund`. A fake
   for tests and a web3.js implementation. The match result hash is a sha256 of the seed, config and inputs.
   The authority key comes from `SETTLE_KEYPAIR_PATH`, validated at start. Test with the fake: paid room waits for
