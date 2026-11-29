@@ -117,7 +117,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
 - [x] O9 Reconnect and disconnects (after: O4, O6)
   A dropped player keeps the seat for 30 s (same token reconnects into it, receiving a fresh snapshot); while
   away a bot controls the warlock. After 30 s the seat is permanently bot-controlled. Test with a fake clock.
-- [ ] O10 Abuse protection (after: O4)
+- [x] O10 Abuse protection (after: O4)
   Per-connection limits: 60 messages per second (drop, then close after 3 violations), 4 KB message size, 10
   connections per IP, origin allowlist, idle lobbies closed after 10 minutes, rooms with no humans closed after
   1 minute. All limits configurable through the environment. Test each limit with fake sockets and a fake clock.
