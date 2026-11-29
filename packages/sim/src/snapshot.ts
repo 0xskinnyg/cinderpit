@@ -1,9 +1,21 @@
+import { ITEM_IDS, type ItemId } from "./items.js";
 import { SPELLS, type Game, type Missile, type MissileKind, type Phase, type Snapshot, type Warlock, type Zone, type ZoneKind } from "./types.js";
 
 const PHASES: Phase[] = ["countdown", "fight", "over", "shop"];
 const MISSILE_KINDS: MissileKind[] = ["fireball", "boomerang", "orb"];
 const ZONE_KINDS: ZoneKind[] = ["lightning", "meteor", "well"];
-const W_FIXED = 12;
+const W_FIXED = 14;
+
+/** Owned items as a bitmask over ITEM_IDS order (bit i = ITEM_IDS[i]). */
+function itemMask(items: readonly ItemId[]): number {
+  let m = 0;
+  ITEM_IDS.forEach((id, i) => { if (items.includes(id)) m |= 1 << i; });
+  return m;
+}
+
+function maskItems(m: number): ItemId[] {
+  return ITEM_IDS.filter((_, i) => (m & (1 << i)) !== 0);
+}
 
 /** Round to 3 decimals; `|| 0` also normalises -0. */
 export function round3(v: number): number {
@@ -24,6 +36,7 @@ export function snapshot(g: Game): Snapshot {
     warlocks: g.warlocks.map((w) => [
       w.id, round3(w.x), round3(w.y), round3(w.vx), round3(w.vy), round3(w.hp), w.alive ? 1 : 0,
       round3(w.shield), round3(w.stun), round3(w.facing), w.wins, w.kills,
+      w.gold, itemMask(w.items),
       ...SPELLS.map((s) => round3(w.cd[s])),
     ]),
     missiles: g.missiles.map((m) => [
@@ -59,6 +72,7 @@ export function applySnapshot(g: Game, s: Snapshot): void {
     if (!w || t.length < W_FIXED + SPELLS.length) continue;
     w.x = t[1]!; w.y = t[2]!; w.vx = t[3]!; w.vy = t[4]!; w.hp = t[5]!; w.alive = t[6] === 1;
     w.shield = t[7]!; w.stun = t[8]!; w.facing = t[9]!; w.wins = t[10]!; w.kills = t[11]!;
+    w.gold = t[12]!; w.items = maskItems(t[13]!);
     SPELLS.forEach((sp, i) => { w.cd[sp] = t[W_FIXED + i]!; });
   }
 
