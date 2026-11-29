@@ -44,7 +44,7 @@ must pass, every guard has a test, no real network in tests (loopback 127.0.0.1 
   a sequence number, reconnect with backoff (0.5 s doubling to 8 s) keeping the same token, measure ping.
   Pure `SnapshotBuffer` that interpolates remote warlocks and missiles 100 ms behind the newest snapshot, and
   extrapolates at most 250 ms. Test the buffer and the reconnect schedule.
-- [ ] O7 Prediction for your own warlock (after: O6, O2)
+- [x] O7 Prediction for your own warlock (after: O6, O2)
   The client predicts its own movement and blink using the shared sim step, keeps unacknowledged inputs by `seq`,
   and on each snapshot rewinds to the server state and replays them. Pure module, tested: no drift when the
   server agrees, a smooth correction (over 100 ms) when it disagrees by under 1 tile, a snap when by more.
