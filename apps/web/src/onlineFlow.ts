@@ -15,6 +15,7 @@ export type FlowState =
   | { kind: "lobby"; code: string; players: PlayerInfo[]; host: number; isHost: boolean; bets: BetsState }
   | { kind: "countdown"; start: StartMsg }
   | { kind: "playing"; start: StartMsg }
+  | { kind: "shop"; start: StartMsg; gold: number; items: string[]; secondsLeft: number }
   | { kind: "ended"; winner: number };
 
 export type Intent = { type: "quickplay" } | { type: "create" } | { type: "join"; code: string };
@@ -30,8 +31,9 @@ export interface Flow {
 }
 
 export type FlowEvent =
-  | { type: "action"; action: "quickplay" | "create" | "leave" | "start" | "countdownDone" | "back" }
+  | { type: "action"; action: "quickplay" | "create" | "leave" | "start" | "countdownDone" | "shopDone" | "back" }
   | { type: "bet"; amountLamports: string }
+  | { type: "buy"; item: "armour" | "boots" | "ring" }
   | { type: "join"; code: string }
   | { type: "message"; msg: ServerMessage }
   | { type: "status"; status: NetStatus }
@@ -84,6 +86,7 @@ export function reduce(f: Flow, ev: FlowEvent): FlowResult {
       return startConnect(f, { type: "join", code });
     }
     case "bet": return s.kind === "lobby" ? res(f, { send: [{ type: "bet", amountLamports: ev.amountLamports } as ClientMessage] }) : res(f);
+    case "buy": return s.kind === "shop" ? res(f, { send: [{ type: "buy", item: ev.item }] }) : res(f);
     case "action": return onAction(f, ev.action);
     case "message": return onMessage(f, ev.msg);
   }
@@ -104,6 +107,8 @@ function onAction(f: Flow, a: Extract<FlowEvent, { type: "action" }>["action"]):
       // The protocol's `ready` is the host's start press (and non-hosts' ready-up).
       return s.kind === "lobby" && s.isHost ? res(f, { send: [{ type: "ready" }] }) : res(f);
     case "countdownDone": return s.kind === "countdown" ? res({ ...f, state: { kind: "playing", start: s.start } }) : res(f);
+    // The wire snapshot carries no phase, so the UI reports when the shop countdown runs out.
+    case "shopDone": return s.kind === "shop" ? res({ ...f, state: { kind: "playing", start: s.start } }) : res(f);
   }
 }
 
@@ -123,7 +128,10 @@ function onMessage(f: Flow, msg: ServerMessage): FlowResult {
     }
     case "bets": return s.kind === "lobby" ? res({ ...f, state: { ...s, bets: { entries: msg.entries, poolLamports: msg.poolLamports } } }) : res(f);
     case "start": return s.kind === "lobby" ? res({ ...f, state: { kind: "countdown", start: msg } }) : res(f);
-    case "end": return s.kind === "countdown" || s.kind === "playing" ? res({ ...f, state: { kind: "ended", winner: msg.winner } }) : res(f);
+    case "shop":
+      if (s.kind !== "playing" && s.kind !== "shop") return res(f);
+      return res({ ...f, state: { kind: "shop", start: s.start, gold: msg.gold, items: [...msg.items], secondsLeft: msg.secondsLeft } });
+    case "end": return s.kind === "countdown" || s.kind === "shop" || s.kind === "playing" ? res({ ...f, state: { kind: "ended", winner: msg.winner } }) : res(f);
     case "error": return NON_FATAL_ERRORS.has(msg.code) ? res(f) : toMenu(f, msg.code);
     default: return res(f); // snap, events, pong handled elsewhere
   }

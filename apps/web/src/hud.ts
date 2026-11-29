@@ -2,6 +2,7 @@ import { SPELLS, SPELL_DEFS, type Game } from "@cinderpit/sim";
 import { TITLE } from "@cinderpit/render";
 import { COLS, ROWS, shrinkIn } from "./scene.js";
 import { PALETTE } from "./fx.js";
+import { goldLine } from "./shopModel.js";
 
 export interface Screen {
   put(col: number, row: number, s: string, color: string, alpha?: number): void;
@@ -34,6 +35,7 @@ export function drawBoard(s: Screen, g: Game, me: number): void {
 export function drawSpells(s: Screen, g: Game, me: number): void {
   const w = g.warlocks.find((v) => v.id === me);
   if (!w) return;
+  s.put(2, ROWS - 6, goldLine(w.gold, w.items), "#ffd24a");
   const slot = 18, x0 = Math.floor((COLS - SPELLS.length * slot) / 2);
   s.plate(x0 - 1, ROWS - 5, SPELLS.length * slot + 2, 4, 0.6);
   SPELLS.forEach((sp, i) => {

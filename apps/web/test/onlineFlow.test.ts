@@ -116,3 +116,25 @@ describe("onlineFlow", () => {
     expect(reduce(connecting, { type: "bet", amountLamports: "1000000000" }).send).toEqual([]);
   });
 });
+
+describe("onlineFlow shop", () => {
+  const shop = (gold: number, secondsLeft: number): ServerMessage => ({ type: "shop", gold, items: ["boots"], secondsLeft });
+  const playing = () => run(initialFlow(), { type: "action", action: "create" }, msg({ type: "welcome", id: 1, token: "t" }), msg(lobby(1)), msg(start), { type: "action", action: "countdownDone" });
+  it("enters and updates the shop on `shop` while playing, then returns on shopDone", () => {
+    const a = reduce(playing().flow, msg(shop(20, 30)));
+    expect(a.flow.state).toMatchObject({ kind: "shop", gold: 20, items: ["boots"], secondsLeft: 30 });
+    const b = reduce(a.flow, msg(shop(10, 29)));
+    expect(b.flow.state).toMatchObject({ kind: "shop", gold: 10, secondsLeft: 29 });
+    expect(reduce(b.flow, { type: "action", action: "shopDone" }).flow.state.kind).toBe("playing");
+  });
+  it("ignores `shop` outside a match and shopDone outside the shop", () => {
+    const lob = run(initialFlow(), { type: "action", action: "create" }, msg({ type: "welcome", id: 1, token: "t" }), msg(lobby(1)));
+    expect(reduce(lob.flow, msg(shop(5, 5))).flow.state.kind).toBe("lobby");
+    expect(reduce(playing().flow, { type: "action", action: "shopDone" }).flow.state.kind).toBe("playing");
+  });
+  it("sends buy only in the shop", () => {
+    expect(reduce(playing().flow, { type: "buy", item: "ring" }).send).toEqual([]);
+    const a = reduce(playing().flow, msg(shop(20, 30)));
+    expect(reduce(a.flow, { type: "buy", item: "ring" }).send).toEqual([{ type: "buy", item: "ring" }]);
+  });
+});
