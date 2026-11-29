@@ -36,6 +36,11 @@ export class OnlineSession {
     this.onChange();
   }
 
+  /** Send an input with the next seq; returns the seq, or null when not connected. */
+  sendInput(input: Parameters<NetClient["sendInput"]>[0]): number | null {
+    return this.net?.sendInput(input) ?? null;
+  }
+
   private dropNet(): void {
     const n = this.net;
     this.net = null;

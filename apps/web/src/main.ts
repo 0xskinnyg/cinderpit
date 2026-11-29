@@ -1,3 +1,4 @@
+import type { ServerMessage } from "@cinderpit/protocol";
 import { asciify, warlockCells, type Cells } from "@cinderpit/render";
 import { botInput, createBrain, createGame, step, SPELL_DEFS, SPELLS, type Brain, type Game, type Input, type SpellId } from "@cinderpit/sim";
 import { Fx, PALETTE } from "./fx.js";
@@ -12,6 +13,7 @@ import { COUNTDOWN_SECONDS, secondsLeft } from "./countdown.js";
 import { loadSkin, saveSkin } from "./skin.js";
 import { resolveServerUrl } from "./serverUrl.js";
 import { webSocketFactory } from "./net.js";
+import { OnlineMatch, matchOverlay } from "./onlineMatch.js";
 import { COLS, ROWS, Scene, makeView, toCellX, toCellY, type View } from "./scene.js";
 
 const NAMES = ["YOU", "IGNIS", "VOLT", "MORTIS", "NYX", "KAEL"];
@@ -88,6 +90,7 @@ function syncOnline(nowMs: number): void {
     countdownStartedAt ??= nowMs;
     if (secondsLeft(countdownStartedAt, nowMs) === 0) session?.dispatch({ type: "action", action: "countdownDone" });
   } else countdownStartedAt = null;
+  if (match && st?.kind !== "countdown" && st?.kind !== "playing" && st?.kind !== "shop") dropMatch();
 }
 
 function openOnline(): void {
@@ -95,17 +98,29 @@ function openOnline(): void {
   serverError = r.ok ? undefined : "bad_server_url";
   onlineMenu = openMenu(onlineMenu.name);
   lobby = null; countdownStartedAt = null;
-  session = r.ok ? new OnlineSession(webSocketFactory(r.url), NET_TIMERS, () => onlineMenu.name) : null;
+  session = r.ok ? new OnlineSession(webSocketFactory(r.url), NET_TIMERS, () => onlineMenu.name, () => {}, onServerMessage) : null;
   mode = "online";
 }
-function leaveOnline(): void { session?.dispatch({ type: "action", action: "leave" }); session = null; lobby = null; countdownStartedAt = null; mode = "menu"; }
+function leaveOnline(): void { session?.dispatch({ type: "action", action: "leave" }); session = null; lobby = null; countdownStartedAt = null; dropMatch(); mode = "menu"; }
+
+// The live online match, from `start` until the match ends or we leave. Snapshots feed it as they arrive.
+let match: OnlineMatch | null = null;
+function onServerMessage(msg: ServerMessage): void {
+  if (msg.type === "start") { const id = session?.flow.playerId; if (id != null) match = new OnlineMatch(msg, id); }
+  else if (msg.type === "snap") match?.onSnap(msg, performance.now());
+  else if (msg.type === "events" && match) fx.events(match.game, msg.events);
+}
+function dropMatch(): void { if (match) { match = null; newGame(false); } }
+/** True while an online match is being played: input goes to the server and the sim is not stepped. */
+function inMatch(): boolean { return mode === "online" && match !== null && session?.flow.state.kind === "playing"; }
 
 function describe(st: FlowState): string[] {
   switch (st.kind) {
     case "connecting": return ["CONNECTING..."];
     case "lobby": return [];
     case "countdown": return ["MATCH STARTING", "", String(countdownStartedAt === null ? COUNTDOWN_SECONDS : secondsLeft(countdownStartedAt, performance.now()))];
-    case "playing": case "shop": return ["MATCH STARTING", "", "online matches are not playable in this build yet"];
+    case "playing": return [];
+    case "shop": return ["SHOP"];
     case "ended": return ["MATCH OVER", "", "[ENTER] back"];
     case "menu": return [];
   }
@@ -158,13 +173,13 @@ function updateMouse(e: MouseEvent): void {
   mouse.row = ((e.clientY - r.top) / r.height) * ROWS;
   mouse.x = (mouse.col - COLS / 2) / view.sx;
   mouse.y = (mouse.row - ROWS / 2) / view.sy;
-  if (moveHeld && mode === "play") pendingMove = { x: mouse.x, y: mouse.y };
+  if (moveHeld && (mode === "play" || inMatch())) pendingMove = { x: mouse.x, y: mouse.y };
 }
 canvas.addEventListener("mousemove", updateMouse);
-canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); updateMouse(e); if (mode === "play") pendingMove = { x: mouse.x, y: mouse.y }; });
+canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); updateMouse(e); if (mode === "play" || inMatch()) pendingMove = { x: mouse.x, y: mouse.y }; });
 canvas.addEventListener("mousedown", (e) => {
   updateMouse(e);
-  if (mode !== "play") return;
+  if (mode !== "play" && !inMatch()) return;
   if (e.button === 2 || (e.button === 0 && e.ctrlKey)) { moveHeld = true; pendingMove = { x: mouse.x, y: mouse.y }; }
   else if (e.button === 0) pendingCast = { spell: "fireball", x: mouse.x, y: mouse.y };
 });
@@ -172,11 +187,14 @@ addEventListener("mouseup", () => { moveHeld = false; });
 const MOVE_CODES: Record<string, string> = { KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", ArrowUp: "w", ArrowLeft: "a", ArrowDown: "s", ArrowRight: "d" };
 addEventListener("keydown", (e) => {
   if (e.metaKey || e.altKey) return;
-  if (mode === "online") { onlineKey(e); return; }
+  if (mode === "online") {
+    if (!inMatch()) { onlineKey(e); return; }
+    if (e.code === "Escape") { e.preventDefault(); leaveOnline(); return; }
+  }
   const k = e.key.toLowerCase();
   if (e.code === "Space") { fast = true; e.preventDefault(); return; }
   const mv = MOVE_CODES[e.code];
-  if (mode === "play" && mv) { held.add(mv); e.preventDefault(); return; }
+  if ((mode === "play" || inMatch()) && mv) { held.add(mv); e.preventDefault(); return; }
   if (mode === "menu") {
     if (e.code === "KeyO") openOnline();
     else if (e.code === "Enter" || e.code === "NumpadEnter") { newGame(true); mode = "play"; helpT = 8; }
@@ -195,22 +213,27 @@ addEventListener("blur", () => held.clear());
 // ---------- simulation loop ----------
 let acc = 0;
 const hurtUntil = new Map<number, number>();
+function humanInput(mw: Game["warlocks"][number]): Input {
+  const inp: Input = {};
+  const dx = (held.has("d") ? 1 : 0) - (held.has("a") ? 1 : 0), dy = (held.has("s") ? 1 : 0) - (held.has("w") ? 1 : 0);
+  if (dx || dy) { const l = Math.hypot(dx, dy); inp.move = { x: mw.x + (dx / l) * 2, y: mw.y + (dy / l) * 2 }; wasMoving = true; pendingMove = null; }
+  else if (wasMoving) { inp.move = { x: mw.x, y: mw.y }; wasMoving = false; }
+  if (pendingMove) inp.move = pendingMove;
+  if (pendingCast) inp.cast = pendingCast;
+  pendingMove = null; pendingCast = null;
+  return inp;
+}
+/** One online input per sim tick: sent to the server and fed to prediction under the same seq. */
+function onlineInputTick(): void {
+  const mw = match?.game.warlocks.find((w) => w.id === match!.myId);
+  if (match && mw) match.sendInput((i) => session?.sendInput(i) ?? null, humanInput(mw));
+}
 function tickOnce(): void {
   const inputs: Record<number, Input> = {};
   for (const w of game.warlocks) {
     if (w.bot || w.id !== me) inputs[w.id] = botInput(game, w.id, brains[w.id]!);
   }
-  if (me >= 0) {
-    const inp: Input = {};
-    const mw = game.warlocks[me]!;
-    const dx = (held.has("d") ? 1 : 0) - (held.has("a") ? 1 : 0), dy = (held.has("s") ? 1 : 0) - (held.has("w") ? 1 : 0);
-    if (dx || dy) { const l = Math.hypot(dx, dy); inp.move = { x: mw.x + (dx / l) * 2, y: mw.y + (dy / l) * 2 }; wasMoving = true; pendingMove = null; }
-    else if (wasMoving) { inp.move = { x: mw.x, y: mw.y }; wasMoving = false; }
-    if (pendingMove) inp.move = pendingMove;
-    if (pendingCast) inp.cast = pendingCast;
-    inputs[me] = inp;
-    pendingMove = null; pendingCast = null;
-  }
+  if (me >= 0) { inputs[me] = humanInput(game.warlocks[me]!); }
   step(game, inputs);
   for (const e of game.events) if (e.type === "hit" && e.dmg >= 1) hurtUntil.set(e.target, performance.now() + 140);
   fx.events(game, game.events);
@@ -290,6 +313,7 @@ function drawWarlock(w: Game["warlocks"][number], cx: number, cy: number, color:
 
 let frame = 0;
 function render(t: number): void {
+  if (match && inMatch()) { game = match.view(performance.now()); me = match.myId; }
   const img = scene.draw(game, view, t, fx, me);
   const a = asciify(img.data, COLS, ROWS, frame);
   ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
@@ -344,7 +368,10 @@ function render(t: number): void {
     if (lines && f?.pingMs != null) lines.push(`ping ${Math.round(f.pingMs)} ms`);
     const err = serverError ?? (f && f.state.kind === "menu" ? f.state.error : undefined) ?? onlineMenu.error;
     const view: OnlineView = { field: onlineMenu.field, name: onlineMenu.name, code: onlineMenu.code, error: err, lines };
-    if (lobby && f?.state.kind === "lobby") {
+    if (match && f && inMatch()) {
+      drawBoard(screen, game, me); drawTop(screen, game); drawSpells(screen, game, me); drawBanner(screen, game, me);
+      matchOverlay(f).forEach((l, i) => screen.put(2, 2 + i, l, l.startsWith("RECON") ? "#ff9a6a" : "#8a7a70"));
+    } else if (lobby && f?.state.kind === "lobby") {
       lobby.draw(screen, COLS, ROWS);
       screen.put(2, ROWS - 3, `ROOM ${f.state.code}   ${f.state.players.length} in lobby   ${f.state.isHost ? "[S] start" : "waiting for the host"}   [ESC] leave`, "#e8dccc");
       if (lines && lines.length) screen.put(2, ROWS - 2, lines.join(" "), "#8a7a70");
@@ -364,10 +391,10 @@ function render(t: number): void {
 let prev = performance.now();
 function loop(now: number): void {
   const dt = Math.min(0.1, (now - prev) / 1000); prev = now;
-  const mw = me >= 0 ? game.warlocks[me] : undefined;
-  const speed = fast || (mw && !mw.alive && game.phase === "fight") ? 3 : 1;
+  const mw = me >= 0 ? game.warlocks.find((w) => w.id === me) : undefined;
+  const speed = !inMatch() && (fast || (mw && !mw.alive && game.phase === "fight")) ? 3 : 1;
   acc += dt * speed;
-  while (acc >= game.cfg.dt) { tickOnce(); acc -= game.cfg.dt; }
+  while (acc >= game.cfg.dt) { if (inMatch()) onlineInputTick(); else tickOnce(); acc -= game.cfg.dt; }
   if (mode !== "play" && game.matchWinner >= 0) { demoWait += dt; if (demoWait > 4) newGame(false); }
   fx.update(dt, game);
   if (helpT > 0 && game.phase === "fight") helpT -= dt;
