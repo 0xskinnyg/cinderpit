@@ -1,0 +1,63 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { request } from "node:http";
+import { parseConfig } from "../src/config.js";
+import { fsReader, startServer } from "../src/main.js";
+import type { Running } from "../src/main.js";
+
+function get(port: number, path: string): Promise<{ status: number; body: string; cache: string | undefined }> {
+  return new Promise((ok, fail) => {
+    // http.request with a raw path keeps "../" intact (fetch would normalize it).
+    const req = request({ host: "127.0.0.1", port, path, method: "GET" }, (res) => {
+      let body = "";
+      res.on("data", (c) => (body += c));
+      res.on("end", () => ok({ status: res.statusCode ?? 0, body, cache: res.headers["cache-control"] }));
+    });
+    req.on("error", fail);
+    req.end();
+  });
+}
+
+let running: Running | null = null;
+afterEach(() => { running?.close(); running = null; });
+
+describe("server over loopback", () => {
+  it("serves healthz, metrics and the bundle, and blocks traversal", async () => {
+    const root = mkdtempSync(join(tmpdir(), "cp-"));
+    const dist = join(root, "dist");
+    mkdirSync(join(dist, "assets"), { recursive: true });
+    writeFileSync(join(dist, "index.html"), "<h1>hi</h1>");
+    writeFileSync(join(dist, "assets", "app-Ab12Cd34.js"), "x");
+    writeFileSync(join(root, "secret.txt"), "secret");
+    running = await startServer({ config: parseConfig({ PORT: "0" }), distDir: dist, logger: { log: () => {} } });
+    const port = running.port();
+    expect((await get(port, "/healthz")).body).toBe("ok\n");
+    const m = await get(port, "/metrics");
+    expect(m.status).toBe(200);
+    expect(m.body).toContain("cinderpit_rooms 0");
+    expect((await get(port, "/")).body).toBe("<h1>hi</h1>");
+    expect((await get(port, "/assets/app-Ab12Cd34.js")).cache).toContain("immutable");
+    for (const p of ["/../secret.txt", "/%2e%2e/secret.txt", "/assets/..%2f..%2fsecret.txt"]) {
+      const r = await get(port, p);
+      expect(r.status).toBe(400);
+      expect(r.body).not.toContain("secret");
+    }
+  });
+});
+
+describe("fsReader", () => {
+  it("refuses paths that escape the root and directories", () => {
+    const root = mkdtempSync(join(tmpdir(), "cp-"));
+    const dist = join(root, "dist");
+    mkdirSync(join(dist, "sub"), { recursive: true });
+    writeFileSync(join(root, "secret.txt"), "s");
+    writeFileSync(join(dist, "ok.txt"), "ok");
+    const read = fsReader(dist);
+    expect(read("ok.txt")?.toString()).toBe("ok");
+    expect(read("../secret.txt")).toBeNull();
+    expect(read("sub")).toBeNull();
+    expect(read("missing")).toBeNull();
+  });
+});

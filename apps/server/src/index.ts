@@ -8,3 +8,6 @@ export * from "./matchRecord.js";
 export * from "./replayWriter.js";
 export * from "./hub.js";
 export * from "./limits.js";
+export * from "./static.js";
+export * from "./metrics.js";
+export * from "./log.js";
