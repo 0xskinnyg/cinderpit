@@ -1,0 +1,11 @@
+node_modules
+**/node_modules
+.git
+.roboto
+apps/chain/target
+*-keypair.json
+**/dist
+.env
+.env.*
+*.tsbuildinfo
+*.log

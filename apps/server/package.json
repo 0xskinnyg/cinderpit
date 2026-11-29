@@ -9,6 +9,7 @@
     "@cinderpit/chain": "workspace:*",
     "@cinderpit/protocol": "workspace:*",
     "@cinderpit/sim": "workspace:*",
+    "tsx": "^4.8.1",
     "tweetnacl": "^1.0.3",
     "ws": "^8.23.1",
     "zod": "^3.25.0"
