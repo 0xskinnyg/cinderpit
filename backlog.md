@@ -159,3 +159,5 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
 - [ ] G6 Sound (WebAudio synth), settings, key rebinding
 - [ ] G7 Themes: ember, ice, void, CRT
 - [ ] G8 Electron shell with steamworks.js (lobbies, achievements)
+- [ ] CIN-39 Increase map size, Add obstacles (pillars, stones that you can use to body block spells like fireball (lightning from the sky still hits if the user is on the spell area)
+- [ ] CIN-40 Add multiplayer PvP with the pre-game lobby (check ASK3)
