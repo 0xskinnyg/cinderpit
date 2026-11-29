@@ -17,6 +17,7 @@ function busy(): Game {
     w.x = -9.87654 + i; w.y = 8.76543 - i; w.vx = -3.33333; w.vy = 4.44444; w.hp = 87.65432;
     w.shield = 1.23456; w.stun = 0.98765; w.facing = -2.71828; w.wins = i % 3; w.kills = i;
     for (const s of SPELLS) w.cd[s] = 12.34567;
+    w.gold = 7 + i; w.items = i % 2 ? ["armour", "boots", "ring"] : ["ring"];
   });
   return g;
 }
@@ -46,6 +47,20 @@ describe("snapshot", () => {
   it("stays under 2 KB for 6 warlocks and 20 missiles", () => {
     const n = JSON.stringify(snapshot(busy())).length;
     expect(n).toBeLessThan(2048);
+  });
+
+  it("round trips gold and items, including in the shop phase", () => {
+    const a = busy();
+    a.phase = "shop"; a.phaseT = 31.25;
+    const b = createGame(names(6), { cooldownScale: 1 });
+    applySnapshot(b, snapshot(a));
+    expect(b.phase).toBe("shop");
+    expect(b.phaseT).toBe(31.25);
+    b.warlocks.forEach((w, i) => {
+      expect(w.gold).toBe(7 + i);
+      expect(w.items).toEqual(i % 2 ? ["armour", "boots", "ring"] : ["ring"]);
+    });
+    expect(render(b)).toEqual(render(a));
   });
 
   it("applying twice is idempotent", () => {

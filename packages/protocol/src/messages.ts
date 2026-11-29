@@ -4,6 +4,9 @@ import { z } from "zod";
 const num = z.number().finite();
 const int = z.number().int().finite();
 const spell = z.enum(["fireball", "lightning", "meteor", "blink", "boomerang", "gravity", "reflect"]);
+/** Must equal ITEM_IDS in @cinderpit/sim (checked by a test in apps/server). */
+export const ITEM_IDS_WIRE = ["armour", "boots", "ring"] as const;
+const item = z.enum(ITEM_IDS_WIRE);
 const vec = z.object({ x: num, y: num }).strict();
 
 export const PlayerInfo = z.object({ id: int, name: z.string().max(32), color: int.optional(), bot: z.boolean().optional() }).strict();
@@ -50,6 +53,7 @@ export const ClientMessage = z.discriminatedUnion("type", [
     move: vec.optional(),
     cast: z.object({ spell, x: num, y: num }).strict().optional(),
   }).strict(),
+  z.object({ type: z.literal("buy"), item }).strict(),
   z.object({ type: z.literal("ping"), t: num }).strict(),
   z.object({ type: z.literal("authStart"), pubkey: Base58Pubkey }).strict(),
   z.object({ type: z.literal("authProve"), pubkey: Base58Pubkey, signature: Base64Signature }).strict(),
@@ -66,6 +70,7 @@ export const ServerMessage = z.discriminatedUnion("type", [
     arena: ArenaSnap,
   }).strict(),
   z.object({ type: z.literal("events"), tick: int, events: z.array(GameEventSchema).max(64) }).strict(),
+  z.object({ type: z.literal("shop"), gold: num.min(0), items: z.array(item).max(ITEM_IDS_WIRE.length), secondsLeft: num.min(0) }).strict(),
   z.object({ type: z.literal("end"), winner: int }).strict(),
   z.object({ type: z.literal("pong"), t: num }).strict(),
   z.object({ type: z.literal("authNonce"), nonce: z.string().min(1).max(128), expiresAt: num }).strict(),

@@ -25,6 +25,8 @@ const samples: Message[] = [
     arena: { radius: 20 },
   },
   { type: "events", tick: 9, events: [{ type: "cast", spell: "blink", by: 1, x: 1, y: 1 }, { type: "death", id: 2, by: 1, lava: false }] },
+  { type: "buy", item: "boots" },
+  { type: "shop", gold: 3, items: ["armour", "ring"], secondsLeft: 27.5 },
   { type: "end", winner: 1 },
   { type: "pong", t: 12.5 },
   { type: "error", code: "bad", message: "nope" },
@@ -59,6 +61,17 @@ describe("protocol codec", () => {
     expect(decode('{"type":"ping","t":1e999}').ok).toBe(false);
     expect(decode('{"type":"ping","t":"1"}').ok).toBe(false);
     expect(decode('{"type":"input","seq":1.5}').ok).toBe(false);
+  });
+
+  it("rejects bad buy and shop messages", () => {
+    expect(decode('{"type":"buy","item":"sword"}').ok).toBe(false);
+    expect(decode('{"type":"buy"}').ok).toBe(false);
+    expect(decode('{"type":"shop","gold":NaN,"items":[],"secondsLeft":1}').ok).toBe(false);
+    expect(decode('{"type":"shop","gold":-1,"items":[],"secondsLeft":1}').ok).toBe(false);
+    expect(decode('{"type":"shop","gold":1,"items":[],"secondsLeft":-1}').ok).toBe(false);
+    expect(decode('{"type":"shop","gold":1,"items":["sword"],"secondsLeft":1}').ok).toBe(false);
+    expect(encode({ type: "shop", gold: NaN, items: [], secondsLeft: 1 }).ok).toBe(false);
+    expect(encode({ type: "shop", gold: 1, items: [], secondsLeft: -1 }).ok).toBe(false);
   });
 
   it("rejects bad numbers on encode", () => {
