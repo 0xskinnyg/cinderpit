@@ -21,6 +21,15 @@ importers:
         specifier: 3.2.4
         version: 3.2.4(@types/node@26.6.11)
 
+  apps/agent:
+    dependencies:
+      '@cinderpit/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@cinderpit/sim':
+        specifier: workspace:*
+        version: link:../../packages/sim
+
   apps/chain:
     dependencies:
       '@cinderpit/chain':
