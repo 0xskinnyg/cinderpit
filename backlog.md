@@ -35,7 +35,7 @@ must pass, every guard has a test, no real network in tests (loopback 127.0.0.1 
   sockets inside). Validate every input: finite numbers, move target within 40 tiles of the arena centre, one
   cast per tick, unknown spell ignored. Test with a fake clock and fake players: determinism for the same
   inputs, catch-up cap, invalid input is dropped and counted, bots take over a leaving player.
-- [ ] O4 WebSocket server (after: O3)
+- [x] O4 WebSocket server (after: O3)
   `apps/server/src/main.ts`: Node `ws` server. `PORT`, `MAX_ROOMS`, `ALLOWED_ORIGINS` come from the environment
   (parse and validate with zod, fail fast with a clear message). Room codes are 5 letters from an alphabet
   without lookalikes. `GET /healthz` returns 200 `{ok:true, rooms, players}`. Handle SIGTERM by telling clients
