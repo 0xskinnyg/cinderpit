@@ -70,7 +70,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   Also add `scripts/check-chain.mjs`: when `apps/chain/Cargo.toml` exists it runs `cargo test` there and fails if
   cargo is missing; when the folder does not exist it prints a line and exits 0. Test the script's decisions with
   a fake runner. A person adds it to `roboto.toml` checks (the file is protected); say so in your notes.
-- [ ] C3 Anchor program `apps/chain` (after: C1)
+- [x] C3 Anchor program `apps/chain` (after: C1)
   The program from SPEC 7.4 with all instructions and invariants. Rust unit and in-process tests (litesvm or
   program-test) for each invariant: wrong stake, double join, non-member winner, double settle, settle by a
   non-authority, refund before and after the deadline, lamport conservation, leave before and after lock.
