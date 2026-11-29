@@ -64,7 +64,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   error). `potAndFee(stake, players, feeBps)` in `bigint`, fee capped at 500 bps, `pot = payout + fee` always.
   `matchAddress(programId, matchId)` PDA. Test: every cluster string, rejection of mainnet, fee rounding, the
   conservation property for many stakes and player counts.
-- [ ] C2 Plan and docs: `docs/SOLANA.md` (after: C1)
+- [x] C2 Plan and docs: `docs/SOLANA.md` (after: C1)
   Write the runbook: tools to install (Rust, Solana CLI, Anchor), how to start `solana-test-validator`, how to
   airdrop, how to switch clusters, the account layout and instruction list from SPEC 7.4, and what is tested where.
   Also add `scripts/check-chain.mjs`: when `apps/chain/Cargo.toml` exists it runs `cargo test` there and fails if
