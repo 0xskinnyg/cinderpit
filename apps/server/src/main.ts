@@ -32,6 +32,10 @@ export interface StartOptions {
   config: ServerConfig;
   distDir: string;
   logger?: Logger;
+  /** Called with how long each server loop tick took (ms). */
+  onTickMs?: (ms: number) => void;
+  /** Monotonic clock in ms used to time ticks. Default performance.now. */
+  tickClock?: () => number;
 }
 
 export interface Running {
@@ -78,6 +82,7 @@ export function startServer(opts: StartOptions): Promise<Running> {
       }
     },
   });
+  const tickClock = opts.tickClock ?? (() => performance.now());
   const read = fsReader(opts.distDir);
   const server = createServer((req, res) => {
     const r = routeHttp(req.method ?? "GET", req.url ?? "/", { metrics, gauges: () => ({ rooms: hub.roomCount, players: hub.playerCount }), read });
@@ -97,7 +102,9 @@ export function startServer(opts: StartOptions): Promise<Running> {
   });
   const timer = setInterval(() => {
     metrics.inc("ticks_total");
+    const t0 = tickClock();
     hub.advance(Date.now());
+    opts.onTickMs?.(tickClock() - t0);
   }, TICK_MS);
   return new Promise((ok) => {
     server.listen(config.port, () => {

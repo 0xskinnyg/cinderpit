@@ -16,5 +16,8 @@
   },
   "devDependencies": {
     "@types/ws": "^8.18.2"
+  },
+  "scripts": {
+    "load": "tsx scripts/load.ts"
   }
 }

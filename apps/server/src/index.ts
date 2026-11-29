@@ -11,3 +11,4 @@ export * from "./limits.js";
 export * from "./static.js";
 export * from "./metrics.js";
 export * from "./log.js";
+export * from "./loadStats.js";
