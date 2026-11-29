@@ -6,3 +6,4 @@ export * from "./walletAuth.js";
 export * from "./wagerRoom.js";
 export * from "./matchRecord.js";
 export * from "./replayWriter.js";
+export * from "./hub.js";

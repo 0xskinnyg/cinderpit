@@ -1,0 +1,259 @@
+import { describe, expect, it } from "vitest";
+import { decode } from "@cinderpit/protocol";
+import type { ClientMessage, ServerMessage } from "@cinderpit/protocol";
+import { Hub } from "../src/hub.js";
+import type { HubConnection, HubSocket } from "../src/hub.js";
+import { TICK_MS } from "../src/room.js";
+
+function lcg(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 0x100000000;
+  };
+}
+
+class FakeSocket implements HubSocket {
+  sent: ServerMessage[] = [];
+  closed: { code: number; reason: string } | null = null;
+  conn!: HubConnection;
+  send(text: string): void {
+    const d = decode(text);
+    if (!d.ok) throw new Error("hub sent undecodable text");
+    this.sent.push(d.msg as ServerMessage);
+  }
+  close(code: number, reason: string): void { this.closed = { code, reason }; }
+  say(m: ClientMessage | string): void { this.conn.message(typeof m === "string" ? m : JSON.stringify(m)); }
+  of<T extends ServerMessage["type"]>(type: T): Extract<ServerMessage, { type: T }>[] {
+    return this.sent.filter((m): m is Extract<ServerMessage, { type: T }> => m.type === type);
+  }
+  last(): ServerMessage | undefined { return this.sent[this.sent.length - 1]; }
+}
+
+function setup(maxRooms = 4) {
+  const hub = new Hub({ maxRooms, rand: lcg(5) });
+  const client = (name?: string): FakeSocket => {
+    const s = new FakeSocket();
+    s.conn = hub.connect(s);
+    if (name) s.say({ type: "hello", name });
+    return s;
+  };
+  return { hub, client };
+}
+
+describe("Hub", () => {
+  it("answers hello with a welcome carrying id and a token", () => {
+    const { client } = setup();
+    const a = client("ann");
+    const b = client("bob");
+    const wa = a.of("welcome")[0]!;
+    expect(wa.token.length).toBeGreaterThan(0);
+    expect(wa.id).not.toBe(b.of("welcome")[0]!.id);
+    expect(wa.token).not.toBe(b.of("welcome")[0]!.token);
+  });
+
+  it("does not repeat welcome with an empty token when joining a room", () => {
+    const { client } = setup();
+    const a = client("ann");
+    a.say({ type: "create" });
+    expect(a.of("welcome")).toHaveLength(1);
+    expect(a.of("welcome")[0]!.token).not.toBe("");
+  });
+
+  it("rejects a second hello and any message before hello", () => {
+    const { client } = setup();
+    const a = client();
+    a.say({ type: "create" });
+    expect(a.last()).toMatchObject({ type: "error", code: "no_hello" });
+    a.say({ type: "hello", name: "ann" });
+    a.say({ type: "hello", name: "ann2" });
+    expect(a.last()).toMatchObject({ type: "error", code: "already_hello" });
+  });
+
+  it("create returns a lobby with a 5-letter code", () => {
+    const { hub, client } = setup();
+    const a = client("ann");
+    a.say({ type: "create" });
+    const lobby = a.of("lobby")[0]!;
+    expect(lobby.code).toMatch(/^[A-Z]{5}$/);
+    expect(lobby.players.map((p) => p.name)).toEqual(["ann"]);
+    expect(hub.roomCount).toBe(1);
+    a.say({ type: "create" });
+    expect(a.last()).toMatchObject({ type: "error", code: "already_in_room" });
+  });
+
+  it("join by code (any case) puts both players in the lobby", () => {
+    const { client } = setup();
+    const a = client("ann");
+    const b = client("bob");
+    a.say({ type: "create" });
+    const code = a.of("lobby")[0]!.code;
+    b.say({ type: "join", code: code.toLowerCase() });
+    expect(b.of("lobby").at(-1)!.players).toHaveLength(2);
+    expect(a.of("lobby").at(-1)!.players).toHaveLength(2);
+  });
+
+  it("answers an unknown code with an error", () => {
+    const { client } = setup();
+    const b = client("bob");
+    b.say({ type: "join", code: "ZZZZZ" });
+    expect(b.last()).toMatchObject({ type: "error", code: "unknown_room" });
+  });
+
+  it("refuses a full room", () => {
+    const { client } = setup();
+    const host = client("h");
+    host.say({ type: "create" });
+    const code = host.of("lobby")[0]!.code;
+    for (let i = 0; i < 3; i++) client(`p${i}`).say({ type: "join", code });
+    const late = client("late");
+    late.say({ type: "join", code });
+    expect(late.last()).toMatchObject({ type: "error", code: "room_unavailable" });
+  });
+
+  it("refuses create when MAX_ROOMS is reached, and frees the slot when the room empties", () => {
+    const { hub, client } = setup(1);
+    const a = client("ann");
+    const b = client("bob");
+    a.say({ type: "create" });
+    b.say({ type: "create" });
+    expect(b.last()).toMatchObject({ type: "error", code: "server_full" });
+    a.conn.close();
+    expect(hub.roomCount).toBe(0);
+    b.say({ type: "create" });
+    expect(b.of("lobby")).toHaveLength(1);
+  });
+
+  it("drops malformed messages with an error and keeps working", () => {
+    const { client } = setup();
+    const a = client("ann");
+    a.say("not json {");
+    expect(a.last()).toMatchObject({ type: "error", code: "not_json" });
+    a.say({ type: "join" } as unknown as ClientMessage);
+    expect(a.last()).toMatchObject({ type: "error", code: "invalid" });
+    a.say("x".repeat(5000));
+    expect(a.last()).toMatchObject({ type: "error", code: "too_large" });
+    a.say({ type: "ping", t: 3 });
+    expect(a.last()).toEqual({ type: "pong", t: 3 });
+  });
+
+  it("answers ping with pong, even before hello", () => {
+    const { client } = setup();
+    const a = client();
+    a.say({ type: "ping", t: 42 });
+    expect(a.last()).toEqual({ type: "pong", t: 42 });
+  });
+
+  it("only the host can start; start sends snapshots on advance", () => {
+    const { hub, client } = setup();
+    const a = client("ann");
+    const b = client("bob");
+    a.say({ type: "create" });
+    b.say({ type: "join", code: a.of("lobby")[0]!.code });
+    b.say({ type: "ready" });
+    expect(b.last()).toMatchObject({ type: "error", code: "not_host" });
+    a.say({ type: "ready" });
+    expect(a.of("start")).toHaveLength(1);
+    expect(b.of("start")).toHaveLength(1);
+    a.say({ type: "input", seq: 1, move: { x: 1, y: 0 } });
+    hub.advance(0);
+    hub.advance(TICK_MS * 2);
+    expect(a.of("snap").length).toBeGreaterThan(0);
+    expect(b.of("snap").length).toBeGreaterThan(0);
+    expect(a.of("snap").at(-1)!.ack).toBe(1);
+  });
+
+  it("ready or input outside a room: error or ignored", () => {
+    const { client } = setup();
+    const a = client("ann");
+    a.say({ type: "ready" });
+    expect(a.last()).toMatchObject({ type: "error", code: "not_in_room" });
+    const n = a.sent.length;
+    a.say({ type: "input", seq: 1 });
+    expect(a.sent).toHaveLength(n);
+  });
+
+  it("cleans up when a socket closes: leaves the room, updates the lobby, ignores later messages", () => {
+    const { hub, client } = setup();
+    const a = client("ann");
+    const b = client("bob");
+    a.say({ type: "create" });
+    b.say({ type: "join", code: a.of("lobby")[0]!.code });
+    expect(hub.playerCount).toBe(2);
+    b.conn.close();
+    expect(hub.playerCount).toBe(1);
+    expect(a.of("lobby").at(-1)!.players).toHaveLength(1);
+    const n = b.sent.length;
+    b.say({ type: "ping", t: 1 });
+    b.conn.close();
+    expect(b.sent).toHaveLength(n);
+  });
+
+  it("quickplay groups waiting players after the wait and fills with bots", () => {
+    const { hub, client } = setup();
+    const a = client("ann");
+    const b = client("bob");
+    hub.advance(1000);
+    a.say({ type: "quickplay" });
+    b.say({ type: "quickplay" });
+    a.say({ type: "quickplay" });
+    expect(a.last()).toMatchObject({ type: "error", code: "already_in_room" });
+    hub.advance(5000);
+    expect(a.of("start")).toHaveLength(0);
+    hub.advance(9000);
+    const start = a.of("start")[0]!;
+    expect(start.players).toHaveLength(4);
+    expect(start.players.filter((p) => p.bot)).toHaveLength(2);
+    expect(b.of("start")).toHaveLength(1);
+  });
+
+  it("a player who leaves the quickplay queue is not grouped", () => {
+    const { hub, client } = setup();
+    const a = client("ann");
+    const b = client("bob");
+    hub.advance(0);
+    a.say({ type: "quickplay" });
+    b.say({ type: "quickplay" });
+    b.conn.close();
+    hub.advance(20000);
+    expect(a.of("start")).toHaveLength(0);
+  });
+
+  it("quickplay reports server_full when no room is free", () => {
+    const { hub, client } = setup(0);
+    const a = client("ann");
+    const b = client("bob");
+    hub.advance(0);
+    a.say({ type: "quickplay" });
+    b.say({ type: "quickplay" });
+    hub.advance(9000);
+    expect(a.last()).toMatchObject({ type: "error", code: "server_full" });
+  });
+
+  it("drops a room once its match has ended", () => {
+    const { hub, client } = setup();
+    const a = client("ann");
+    a.say({ type: "create" });
+    a.say({ type: "ready" });
+    let t = 0;
+    for (let i = 0; i < 30 * 60 * 10 && hub.roomCount > 0; i++) hub.advance((t += TICK_MS));
+    expect(a.of("end")).toHaveLength(1);
+    expect(hub.roomCount).toBe(0);
+    a.say({ type: "create" });
+    expect(a.of("lobby").at(-1)!.players).toHaveLength(1);
+  });
+
+  it("shutdown tells every client and closes the sockets", () => {
+    const { hub, client } = setup();
+    const a = client("ann");
+    const b = client("bob");
+    a.say({ type: "create" });
+    hub.shutdown();
+    for (const s of [a, b]) {
+      expect(s.sent.some((m) => m.type === "error" && m.code === "shutting_down")).toBe(true);
+      expect(s.closed?.code).toBe(1001);
+    }
+    expect(hub.playerCount).toBe(0);
+    expect(hub.roomCount).toBe(0);
+  });
+});
