@@ -1,17 +1,17 @@
 import { botInput, createBrain, createGame, snapshot, step, SPELLS } from "@cinderpit/sim";
 import type { Brain, Game, Input, MatchRecord, PlayerSpec, Snapshot } from "@cinderpit/sim";
-import { MatchRecorder } from "./matchRecord.js";
 import { BET_PRESET_LAMPORTS } from "@cinderpit/protocol";
 import type { ServerMessage } from "@cinderpit/protocol";
 import { computePayouts } from "@cinderpit/chain";
 import type { PayoutResult } from "@cinderpit/chain";
+import { MatchRecorder } from "./matchRecord.js";
 
 export const TICK_HZ = 30;
 export const TICK_MS = 1000 / TICK_HZ;
 export const MAX_CATCHUP_TICKS = 5;
 
 type PlayerInfo = { id: number; name: string; color?: number; bot?: boolean };
-type Member = { id: number; name: string; warlock: number; seq: number; pending: Input | null; balance: bigint; bet: bigint | null };
+type Member = { id: number; name: string; warlock: number; seq: number; pending: Input | null; color: number; balance: bigint; bet: bigint | null };
 
 /** Default fake balance for a joining player: 100 SOL. */
 export const DEFAULT_FAKE_BALANCE = 100_000_000_000n;
@@ -61,7 +61,7 @@ export class Room {
   }
 
   private infos(): PlayerInfo[] {
-    return this.members.map((m, i) => ({ id: m.id, name: m.name, color: i }));
+    return this.members.map((m) => ({ id: m.id, name: m.name, color: m.color }));
   }
 
   private broadcastLobby(): void {
@@ -72,11 +72,20 @@ export class Room {
   /** Add a player before the match starts. The first joiner is the host. */
   join(playerId: number, name: string, fakeBalance: bigint = DEFAULT_FAKE_BALANCE): boolean {
     if (this.started || this.members.length >= this.seats || this.members.some((m) => m.id === playerId)) return false;
-    this.members.push({ id: playerId, name, warlock: -1, seq: 0, pending: null, balance: fakeBalance, bet: null });
+    this.members.push({ id: playerId, name, warlock: -1, seq: 0, pending: null, color: this.freeColor(), balance: fakeBalance, bet: null });
     if (this.hostId < 0) this.hostId = playerId;
     this.send(playerId, { type: "welcome", id: playerId, token: "" });
     this.broadcastLobby();
+    this.broadcastBets();
     return true;
+  }
+
+  /** Lowest colour index no current member holds, so colours stay put when someone leaves. */
+  private freeColor(): number {
+    const used = new Set(this.members.map((m) => m.color));
+    let c = 0;
+    while (used.has(c)) c++;
+    return c;
   }
 
   /** Remove a player. Before start this frees the seat; after start the warlock simply stops getting input. */
@@ -96,7 +105,7 @@ export class Room {
 
   /** Bets in lobby order, with shares in bps that always sum to 10000 (remainder to the largest bet). */
   private betEntries(): { playerId: number; color: number; amountLamports: string; shareBps: number }[] {
-    const bets = this.members.map((m, i) => ({ m, color: i })).filter((x) => x.m.bet !== null);
+    const bets = this.members.filter((m) => m.bet !== null).map((m) => ({ m, color: m.color }));
     const pool = bets.reduce((s, x) => s + x.m.bet!, 0n);
     const shares = bets.map((x) => Number((x.m.bet! * 10000n) / pool));
     if (bets.length > 0) {

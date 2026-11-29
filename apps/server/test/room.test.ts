@@ -227,4 +227,30 @@ describe("Room betting lobby", () => {
     expect(s.payouts.reduce((a, p) => a + p.lamports, 0n) + s.fee + s.revShare).toBe(s.pool);
     expect(r.settle([99]).ok).toBe(false);
   });
+
+  it("sends current bets to a player who joins later", () => {
+    const r = new Room({ seed: 1 });
+    r.join(1, "a"); r.bet(1, "1000000000"); r.drain();
+    r.join(2, "b");
+    const m = lastBets(r, 2);
+    expect(m.entries).toEqual([{ playerId: 1, color: 0, amountLamports: "1000000000", shareBps: 10000 }]);
+  });
+
+  it("keeps bet colors stable when a player leaves", () => {
+    const r = new Room({ seed: 1 });
+    r.join(1, "a"); r.join(2, "b"); r.join(3, "c");
+    for (const id of [1, 2, 3]) r.bet(id, "1000000000");
+    const before = new Map(lastBets(r, 2).entries.map((e) => [e.playerId, e.color]));
+    r.leave(1);
+    const after = lastBets(r, 2);
+    expect(after.entries.map((e) => [e.playerId, e.color])).toEqual([[2, before.get(2)], [3, before.get(3)]]);
+    r.drain();
+    r.join(4, "d");
+    const l = r.drain().get(2)!.filter((m) => m.type === "lobby").pop();
+    if (!l || l.type !== "lobby") throw new Error("no lobby");
+    const col = new Map(l.players.map((p) => [p.id, p.color]));
+    expect(col.get(2)).toBe(before.get(2));
+    expect(col.get(3)).toBe(before.get(3));
+    expect(col.get(4)).toBe(before.get(1));
+  });
 });
