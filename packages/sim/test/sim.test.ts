@@ -214,6 +214,8 @@ describe("rounds", () => {
     expect(g.phase).toBe("over");
     expect(g.warlocks[0]!.wins).toBe(1);
     run(g, 3.2);
+    expect(g.phase).toBe("shop");
+    run(g, 40.2);
     expect(g.round).toBe(2);
     expect(g.warlocks[1]!.alive).toBe(true);
     run(g, 3.2);
@@ -228,7 +230,7 @@ describe("determinism and bots", () => {
   const play = (seed: number) => {
     const g = createGame(Array.from({ length: 4 }, (_, i) => ({ name: "b" + i, bot: true })), { seed });
     const brains = g.warlocks.map((w) => createBrain(seed, w.id, 2));
-    for (let i = 0; i < 30 * 60 && g.matchWinner < 0; i++) {
+    for (let i = 0; i < 30 * 60 * 5 && g.matchWinner < 0; i++) {
       const inputs: Record<number, Input> = {};
       for (const w of g.warlocks) inputs[w.id] = botInput(g, w.id, brains[w.id]!);
       step(g, inputs);

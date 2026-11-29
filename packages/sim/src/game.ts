@@ -2,7 +2,10 @@ import {
   SPELLS,
   type Config, type Game, type Input, type Missile, type SpellDef, type SpellId, type Warlock, type Zone,
 } from "./types.js";
-import { ARMOUR_DAMAGE_MUL, BOOTS_SPEED_MUL, GOLD_PER_ROUND, RING_COOLDOWN_MUL, START_GOLD, hasItem } from "./items.js";
+import {
+  ARMOUR_DAMAGE_MUL, BOOTS_SPEED_MUL, GOLD_PER_ROUND, ITEM_IDS, RING_COOLDOWN_MUL, SHOP_FIRST_SECONDS, SHOP_NEXT_SECONDS,
+  START_GOLD, buy, hasItem, type BuyResult,
+} from "./items.js";
 
 export const SPELL_DEFS: Record<SpellId, SpellDef> = {
   fireball: { key: "Q", cd: 4.8, range: 30 },
@@ -342,6 +345,24 @@ function checkRoundEnd(g: Game): void {
   g.events.push({ type: "round", winner: g.winner });
 }
 
+/** Shop length: the shop after round 1 is longer than the later ones. */
+export function shopSeconds(g: Game): number {
+  return g.round <= 1 ? SHOP_FIRST_SECONDS : SHOP_NEXT_SECONDS;
+}
+
+/** Bots buy every item they can afford, in a fixed order. Deterministic, no rng. */
+function botShop(w: Warlock): void {
+  for (const id of ITEM_IDS) buy(w, id);
+}
+
+/** Buy an item for a warlock. Only allowed while the game is in the shop phase. */
+export function shopBuy(g: Game, warlockId: number, itemId: string): BuyResult | { ok: false; reason: "not_shop" | "no_warlock" } {
+  if (g.phase !== "shop") return { ok: false, reason: "not_shop" };
+  const w = g.warlocks.find((x) => x.id === warlockId);
+  if (!w) return { ok: false, reason: "no_warlock" };
+  return buy(w, itemId);
+}
+
 /** Advance one fixed tick. Mutates and returns `g`. `inputs` is keyed by warlock id. */
 export function step(g: Game, inputs: Record<number, Input | undefined> = {}): Game {
   const dt = g.cfg.dt;
@@ -354,11 +375,15 @@ export function step(g: Game, inputs: Record<number, Input | undefined> = {}): G
   }
   if (g.phase === "over") {
     if (g.matchWinner < 0 && g.phaseT >= ROUND_END_SECONDS) {
-      g.round++;
       for (const w of g.warlocks) w.gold += GOLD_PER_ROUND;
-      resetRound(g);
+      g.phase = "shop"; g.phaseT = 0;
+      for (const w of g.warlocks) if (w.bot) botShop(w);
     }
     stepMotion(g);
+    return g;
+  }
+  if (g.phase === "shop") {
+    if (g.phaseT >= shopSeconds(g)) { g.round++; resetRound(g); }
     return g;
   }
   for (const w of g.warlocks) applyInput(g, w, inputs[w.id]);

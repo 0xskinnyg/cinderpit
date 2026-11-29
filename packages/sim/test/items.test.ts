@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ARMOUR_DAMAGE_MUL, BOOTS_SPEED_MUL, GOLD_PER_ROUND, ITEM_DEFS, RING_COOLDOWN_MUL, START_GOLD,
-  buy, castSpell, createGame, damage, snapshot, step, type Game, type Input,
+  buy, castSpell, shopBuy, shopSeconds, SHOP_FIRST_SECONDS, SHOP_NEXT_SECONDS, applySnapshot, createGame, damage, snapshot, step, type Game, type Input,
 } from "../src/index.js";
 
 function fight(): Game {
@@ -42,7 +42,7 @@ describe("gold", () => {
     (g.warlocks[1] as any).hp = 0; (g.warlocks[1] as any).alive = false;
     step(g);
     expect(g.phase).toBe("over");
-    for (let i = 0; i < 200 && g.round === 1; i++) step(g);
+    for (let i = 0; i < 2000 && g.round === 1; i++) step(g);
     expect(g.round).toBe(2);
     expect(g.warlocks.every((w) => w.gold === START_GOLD + GOLD_PER_ROUND)).toBe(true);
   });
@@ -87,5 +87,76 @@ describe("determinism", () => {
       return JSON.stringify([g.warlocks, snapshot(g)]);
     };
     expect(run()).toBe(run());
+  });
+});
+
+function endRound(g: Game): void {
+  (g.warlocks[1] as any).alive = false;
+  step(g);
+  while (g.phase === "fight" || g.phase === "over") step(g);
+}
+
+describe("shop phase", () => {
+  it("goes over -> shop -> countdown", () => {
+    const g = fight();
+    (g.warlocks[1] as any).alive = false;
+    step(g);
+    expect(g.phase).toBe("over");
+    while (g.phase === "over") step(g);
+    expect(g.phase).toBe("shop");
+    expect(g.round).toBe(1);
+    while (g.phase === "shop") step(g);
+    expect(g.phase).toBe("countdown");
+    expect(g.round).toBe(2);
+  });
+  it("lasts 40 s first and 30 s after", () => {
+    const g = fight();
+    const shopTicks = () => { let n = 0; while (g.phase === "shop") { step(g); n++; } return n; };
+    endRound(g);
+    expect(shopSeconds(g)).toBe(SHOP_FIRST_SECONDS);
+    expect(shopTicks() * g.cfg.dt).toBeCloseTo(SHOP_FIRST_SECONDS, 1);
+    while (g.phase === "countdown") step(g);
+    (g.warlocks[1] as any).alive = true;
+    (g.warlocks[0] as any).alive = false;
+    g.warlocks[0]!.wins = 0;
+    endRound(g);
+    expect(shopSeconds(g)).toBe(SHOP_NEXT_SECONDS);
+    expect(shopTicks() * g.cfg.dt).toBeCloseTo(SHOP_NEXT_SECONDS, 1);
+  });
+  it("shopBuy only works in the shop phase", () => {
+    const g = fight();
+    expect(shopBuy(g, 0, "boots")).toEqual({ ok: false, reason: "not_shop" });
+    endRound(g);
+    expect(g.phase).toBe("shop");
+    expect(shopBuy(g, 0, "boots")).toEqual({ ok: true, gold: START_GOLD + GOLD_PER_ROUND - ITEM_DEFS.boots.cost });
+    expect(shopBuy(g, 9, "boots")).toEqual({ ok: false, reason: "no_warlock" });
+  });
+  it("shopBuy rejects unknown, duplicate and unaffordable", () => {
+    const g = fight();
+    endRound(g);
+    expect(shopBuy(g, 0, "sword")).toEqual({ ok: false, reason: "unknown_item" });
+    shopBuy(g, 0, "boots");
+    expect(shopBuy(g, 0, "boots")).toEqual({ ok: false, reason: "already_owned" });
+    g.warlocks[0]!.gold = 1;
+    expect(shopBuy(g, 0, "armour")).toEqual({ ok: false, reason: "not_enough_gold" });
+  });
+  it("bots buy affordable items on entering the shop", () => {
+    const g = createGame([{ name: "a" }, { name: "b", bot: true }], { cooldownScale: 1 });
+    while (g.phase === "countdown") step(g);
+    endRound(g);
+    const [h, b] = g.warlocks;
+    expect(h!.items).toEqual([]);
+    expect(b!.items).toEqual(["armour", "boots"]);
+    expect(b!.gold).toBe(START_GOLD + GOLD_PER_ROUND - ITEM_DEFS.armour.cost - ITEM_DEFS.boots.cost);
+  });
+  it("snapshot round trips the shop phase", () => {
+    const g = fight();
+    endRound(g);
+    const s = snapshot(g);
+    const c = createGame([{ name: "a" }, { name: "b" }]);
+    applySnapshot(c, s);
+    expect(c.phase).toBe("shop");
+    expect(snapshot(c).phase).toBe(s.phase);
+    expect(s.phase).toBe(3);
   });
 });

@@ -61,7 +61,7 @@ export type GameEvent =
   | { type: "round"; winner: number }
   | { type: "match"; winner: number };
 
-export type Phase = "countdown" | "fight" | "over";
+export type Phase = "countdown" | "fight" | "over" | "shop";
 
 export interface Game {
   cfg: Config;

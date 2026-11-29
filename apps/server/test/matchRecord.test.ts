@@ -11,7 +11,7 @@ function finishedRoom(): Room {
   r.start(1);
   let t = 0;
   r.advance(t);
-  for (let i = 0; i < 6000 && !r.record; i++) {
+  for (let i = 0; i < 30000 && !r.record; i++) {
     t += TICK_MS;
     if (i % 7 === 0) r.queueInput(1, i, { move: { x: i % 5, y: 3 }, cast: { spell: "fireball", x: 1, y: 1 } });
     r.advance(t);

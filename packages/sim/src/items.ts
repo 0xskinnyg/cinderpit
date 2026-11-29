@@ -5,6 +5,8 @@ export type ItemId = (typeof ITEM_IDS)[number];
 
 export const START_GOLD = 20;
 export const GOLD_PER_ROUND = 10;
+export const SHOP_FIRST_SECONDS = 40;
+export const SHOP_NEXT_SECONDS = 30;
 
 /** Effect values are tuning guesses; SPEC gives none. */
 export const ARMOUR_DAMAGE_MUL = 0.85;
