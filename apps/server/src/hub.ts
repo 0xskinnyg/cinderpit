@@ -3,6 +3,8 @@ import type { ClientMessage, ServerMessage } from "@cinderpit/protocol";
 import { Room } from "./room.js";
 import { Matchmaker } from "./matchmaker.js";
 import { makeRoomCode } from "./roomCode.js";
+import { DEFAULT_LIMITS, IpCounter, RateLimiter, byteLength, idleExpired, originAllowed } from "./limits.js";
+import type { LimitsConfig } from "./limits.js";
 
 /** The only thing the Hub needs from a socket. The `ws` adapter lives in main.ts. */
 export interface HubSocket {
@@ -20,6 +22,14 @@ export interface HubOptions {
   maxRooms: number;
   /** Float in [0, 1), like Math.random. Used for room codes, seeds and tokens. */
   rand: () => number;
+  /** Abuse limits; any field left out takes its default from DEFAULT_LIMITS. */
+  limits?: Partial<LimitsConfig>;
+}
+
+/** What the transport knows about a connecting client. */
+export interface ConnectInfo {
+  ip?: string;
+  origin?: string;
 }
 
 interface Session {
@@ -29,6 +39,8 @@ interface Session {
   token: string;
   room: Room | null;
   queued: boolean;
+  rate: RateLimiter;
+  ip: string | null;
 }
 
 /** A seat in a started match, kept by token so a dropped player can come back. */
@@ -52,14 +64,34 @@ export class Hub {
   private nextId = 1;
   /** Time of the latest `advance`; quick-play waits are measured from it. */
   private lastNow = 0;
+  private readonly limits: LimitsConfig;
+  private readonly ips: IpCounter;
+  /** Last time a member did something in each room; used for idle lobbies. */
+  private activity = new Map<Room, number>();
+  /** When a room last lost its final connected human. */
+  private emptySince = new Map<Room, number>();
 
-  constructor(private readonly opts: HubOptions) {}
+  constructor(private readonly opts: HubOptions) {
+    this.limits = { ...DEFAULT_LIMITS, ...opts.limits };
+    this.ips = new IpCounter(this.limits.maxConnPerIp);
+  }
 
   get roomCount(): number { return this.rooms.size; }
   get playerCount(): number { return this.sessions.size; }
 
-  connect(socket: HubSocket): HubConnection {
-    const s: Session = { id: this.nextId++, socket, name: null, token: this.makeToken(), room: null, queued: false };
+  /** A refused connection (bad origin, too many from one IP) is closed and gets inert handlers. */
+  connect(socket: HubSocket, info: ConnectInfo = {}): HubConnection {
+    if (!originAllowed(this.limits.allowedOrigins, info.origin)) {
+      socket.close(1008, "origin not allowed");
+      return { message: () => {}, close: () => {} };
+    }
+    const ip = info.ip ?? null;
+    if (ip !== null && !this.ips.acquire(ip)) {
+      socket.close(1008, "too many connections from this address");
+      return { message: () => {}, close: () => {} };
+    }
+    const rate = new RateLimiter(this.limits.maxMsgsPerSec, this.limits.maxViolations);
+    const s: Session = { id: this.nextId++, socket, name: null, token: this.makeToken(), room: null, queued: false, rate, ip };
     this.sessions.set(s.id, s);
     return {
       message: (text) => this.onMessage(s, text),
@@ -74,7 +106,37 @@ export class Hub {
     for (const [code, room] of this.rooms) {
       this.deliver(room.advance(nowMs));
       if (room.record !== null || (room.started && room.playerIds.length === 0)) this.dropRoom(code, room);
+      else if (this.expired(room, nowMs)) this.closeRoom(code, room);
     }
+  }
+
+  /** Idle lobby (no activity for idleLobbyMs) or a room with no humans connected for emptyRoomMs. */
+  private expired(room: Room, nowMs: number): boolean {
+    let humans = 0;
+    for (const s of this.sessions.values()) if (s.room === room) humans++;
+    if (humans === 0) {
+      const since = this.emptySince.get(room) ?? nowMs;
+      this.emptySince.set(room, since);
+      if (idleExpired(since, nowMs, this.limits.emptyRoomMs)) return true;
+    } else {
+      this.emptySince.delete(room);
+    }
+    if (!room.started) {
+      const last = this.activity.get(room) ?? nowMs;
+      this.activity.set(room, last);
+      if (idleExpired(last, nowMs, this.limits.idleLobbyMs)) return true;
+    }
+    return false;
+  }
+
+  private closeRoom(code: string, room: Room): void {
+    for (const s of [...this.sessions.values()]) {
+      if (s.room !== room) continue;
+      this.sendTo(s, { type: "error", code: "room_closed", message: "room closed for inactivity" });
+      s.socket.close(1000, "room closed");
+      this.onClose(s);
+    }
+    this.dropRoom(code, room);
   }
 
   /** Tells every client the server is going away and closes their sockets. */
@@ -115,6 +177,19 @@ export class Hub {
 
   private onMessage(s: Session, text: string): void {
     if (!this.sessions.has(s.id)) return;
+    if (byteLength(text) > this.limits.maxMsgBytes) {
+      this.fail(s, "too_large", "message exceeds the size limit");
+      return;
+    }
+    const verdict = s.rate.check(this.lastNow);
+    if (verdict === "close") {
+      this.fail(s, "rate_limited", "too many messages");
+      s.socket.close(1008, "rate limit exceeded");
+      this.onClose(s);
+      return;
+    }
+    if (verdict === "drop") return;
+    if (s.room) this.activity.set(s.room, this.lastNow);
     const d = decode(text);
     if (!d.ok) {
       this.fail(s, d.error.code, d.error.message);
@@ -196,6 +271,7 @@ export class Hub {
     if (old) {
       // The old socket is still open: the new one replaces it.
       this.sessions.delete(old.id);
+      if (old.ip !== null) this.ips.release(old.ip);
       old.socket.close(4000, "replaced by a new connection");
       seat.room.disconnect(seat.playerId, this.lastNow);
     }
@@ -221,6 +297,7 @@ export class Hub {
       if (this.rooms.has(code)) continue;
       const room = new Room({ seed: Math.floor(this.opts.rand() * 0x7fffffff), code });
       this.rooms.set(code, room);
+      this.activity.set(room, this.lastNow);
       return room;
     }
     return null;
@@ -249,6 +326,8 @@ export class Hub {
 
   private dropRoom(code: string, room: Room): void {
     this.rooms.delete(code);
+    this.activity.delete(room);
+    this.emptySince.delete(room);
     for (const [t, seat] of this.seats) if (seat.room === room) this.seats.delete(t);
     for (const s of this.sessions.values()) if (s.room === room) s.room = null;
   }
@@ -256,6 +335,7 @@ export class Hub {
   private onClose(s: Session): void {
     if (this.sessions.get(s.id) !== s) return;
     this.sessions.delete(s.id);
+    if (s.ip !== null) this.ips.release(s.ip);
     if (s.queued) this.matchmaker.leave(s.id);
     const room = s.room;
     if (room && room.started && !this.closing) {
@@ -264,7 +344,7 @@ export class Hub {
     } else if (room) {
       room.leave(s.id);
       this.deliver(room.drain());
-      if (room.playerIds.length === 0) this.rooms.delete(room.code);
+      if (room.playerIds.length === 0) this.dropRoom(room.code, room);
     }
   }
 }
