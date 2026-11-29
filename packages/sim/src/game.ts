@@ -2,6 +2,7 @@ import {
   SPELLS,
   type Config, type Game, type Input, type Missile, type SpellDef, type SpellId, type Warlock, type Zone,
 } from "./types.js";
+import { ARMOUR_DAMAGE_MUL, BOOTS_SPEED_MUL, GOLD_PER_ROUND, RING_COOLDOWN_MUL, START_GOLD, hasItem } from "./items.js";
 
 export const SPELL_DEFS: Record<SpellId, SpellDef> = {
   fireball: { key: "Q", cd: 4.8, range: 30 },
@@ -60,7 +61,7 @@ export function createGame(players: PlayerSpec[], cfg: Partial<Config> = {}): Ga
       id: i, name: p.name, color: i % PLAYER_COLORS, bot: !!p.bot,
       x: 0, y: 0, vx: 0, vy: 0, dest: null, hp: c.maxHp, taken: 0, alive: true,
       cd: emptyCd(), shield: 0, stun: 0, immortal: 0, lastHitBy: -1, lastHitTick: -1000,
-      facing: 0, wins: 0, kills: 0,
+      facing: 0, wins: 0, kills: 0, gold: START_GOLD, items: [],
     });
   });
   resetRound(g);
@@ -94,6 +95,7 @@ function nrm(dx: number, dy: number): [number, number] {
 /** Apply damage and knockback. Knockback grows with damage already taken. */
 export function damage(g: Game, t: Warlock, by: number, dmg: number, dx: number, dy: number, kbMul = 1): void {
   if (!t.alive || t.immortal > 0) return;
+  if (hasItem(t, "armour")) dmg *= ARMOUR_DAMAGE_MUL;
   const [ux, uy] = nrm(dx, dy);
   const k = dmg * g.cfg.kb * kbMul * (1 + t.taken / 45);
   t.vx += ux * k; t.vy += uy * k;
@@ -131,7 +133,7 @@ export function castSpell(g: Game, w: Warlock, spell: SpellId, tx: number, ty: n
   const reach = Math.min(dist, def.range);
   const px = w.x + ux * reach, py = w.y + uy * reach;
   w.facing = Math.atan2(uy, ux);
-  w.cd[spell] = def.cd * g.cfg.cooldownScale;
+  w.cd[spell] = def.cd * g.cfg.cooldownScale * (hasItem(w, "ring") ? RING_COOLDOWN_MUL : 1);
   g.events.push({ type: "cast", spell, by: w.id, x: px, y: py });
   switch (spell) {
     case "fireball":
@@ -281,7 +283,7 @@ function stepMotion(g: Game): void {
       const dx = w.dest.x - w.x, dy = w.dest.y - w.y;
       const d = Math.hypot(dx, dy);
       if (d < 0.08) w.dest = null;
-      else { const s = Math.min(moveSpeed * dt, d); w.x += (dx / d) * s; w.y += (dy / d) * s; w.facing = Math.atan2(dy, dx); }
+      else { const s = Math.min(moveSpeed * (hasItem(w, "boots") ? BOOTS_SPEED_MUL : 1) * dt, d); w.x += (dx / d) * s; w.y += (dy / d) * s; w.facing = Math.atan2(dy, dx); }
     }
     w.x += w.vx * dt; w.y += w.vy * dt;
     w.vx *= decay; w.vy *= decay;
@@ -351,7 +353,11 @@ export function step(g: Game, inputs: Record<number, Input | undefined> = {}): G
     return g;
   }
   if (g.phase === "over") {
-    if (g.matchWinner < 0 && g.phaseT >= ROUND_END_SECONDS) { g.round++; resetRound(g); }
+    if (g.matchWinner < 0 && g.phaseT >= ROUND_END_SECONDS) {
+      g.round++;
+      for (const w of g.warlocks) w.gold += GOLD_PER_ROUND;
+      resetRound(g);
+    }
     stepMotion(g);
     return g;
   }
