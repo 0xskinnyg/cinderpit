@@ -28,6 +28,8 @@ export interface Flow {
   pingMs: number | null;
   /** Intent waiting for `welcome` before it can be sent. */
   pending: Intent | null;
+  /** Bets and roster locked at `start`, kept so the result screen can show the payout. */
+  locked: { bets: BetsState; players: PlayerInfo[] };
 }
 
 export type FlowEvent =
@@ -58,7 +60,7 @@ export const NON_FATAL_ERRORS: ReadonlySet<string> = new Set(["not_host"]);
 const validCode = (c: string): boolean =>
   c.length === ROOM_CODE_LENGTH && [...c].every((ch) => ROOM_CODE_ALPHABET.includes(ch));
 
-export const initialFlow = (): Flow => ({ state: { kind: "menu" }, playerId: null, status: "closed", pingMs: null, pending: null });
+export const initialFlow = (): Flow => ({ state: { kind: "menu" }, playerId: null, status: "closed", pingMs: null, pending: null, locked: { bets: NO_BETS, players: [] } });
 
 export const showReconnectBanner = (f: Flow): boolean => f.status === "reconnecting" && f.state.kind !== "menu";
 
@@ -66,7 +68,7 @@ const res = (flow: Flow, extra: Partial<Omit<FlowResult, "flow">> = {}): FlowRes
   ({ flow, send: [], connect: false, close: false, ...extra });
 
 const toMenu = (f: Flow, error?: string): FlowResult =>
-  res({ ...f, state: error === undefined ? { kind: "menu" } : { kind: "menu", error }, pending: null, status: "closed", pingMs: null, playerId: null }, { close: true });
+  res({ ...f, state: error === undefined ? { kind: "menu" } : { kind: "menu", error }, pending: null, status: "closed", pingMs: null, playerId: null, locked: { bets: NO_BETS, players: [] } }, { close: true });
 
 const intentMessage = (i: Intent): ClientMessage => (i.type === "join" ? { type: "join", code: i.code } : { type: i.type });
 
@@ -127,7 +129,7 @@ function onMessage(f: Flow, msg: ServerMessage): FlowResult {
       return res({ ...f, state: { kind: "lobby", code: msg.code, players: msg.players, host: msg.host, isHost, bets: s.kind === "lobby" ? s.bets : NO_BETS } });
     }
     case "bets": return s.kind === "lobby" ? res({ ...f, state: { ...s, bets: { entries: msg.entries, poolLamports: msg.poolLamports } } }) : res(f);
-    case "start": return s.kind === "lobby" ? res({ ...f, state: { kind: "countdown", start: msg } }) : res(f);
+    case "start": return s.kind === "lobby" ? res({ ...f, locked: { bets: s.bets, players: msg.players }, state: { kind: "countdown", start: msg } }) : res(f);
     case "shop":
       if (s.kind !== "playing" && s.kind !== "shop") return res(f);
       return res({ ...f, state: { kind: "shop", start: s.start, gold: msg.gold, items: [...msg.items], secondsLeft: msg.secondsLeft } });
