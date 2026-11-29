@@ -133,7 +133,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   for 60 s, then prints tick-time p50/p99, bytes per second per player and dropped inputs. Add the measured
   numbers to `docs/DEPLOY.md` as the capacity guideline. The script is not part of `pnpm test`.
 
-- [ ] D1 CI on every push (after: O1)
+- [x] D1 CI on every push (after: O1)
   Add `.github/workflows/ci.yml`: on push and pull request, Node 22, pnpm, `pnpm install --frozen-lockfile`,
   `pnpm typecheck`, `pnpm test`, `pnpm build`. Cache the pnpm store. No secrets, no deploy step: Vercel's GitHub
   integration deploys the web client, and the server deploy is O11.
