@@ -85,7 +85,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   The authority key comes from `SETTLE_KEYPAIR_PATH`, validated at start. Test with the fake: paid room waits for
   all deposits, a missing deposit cancels and refunds, settle is called once with the right winner, the hash
   matches a replayed match (use O12 when done).
-- [ ] C6 Wallet sign-in (after: C1, O4)
+- [x] C6 Wallet sign-in (after: C1, O4)
   Server sends a nonce, the client signs it (ed25519), the server verifies with `tweetnacl` and binds the session
   token to the public key. Nonces are single use and expire after 60 s. Add the messages to `packages/protocol`.
   Test replayed, expired and wrong-key signatures.
