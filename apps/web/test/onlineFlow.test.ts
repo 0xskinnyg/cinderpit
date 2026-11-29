@@ -102,4 +102,17 @@ describe("onlineFlow", () => {
     expect(reduce(c.flow, msg({ type: "end", winner: 1 })).flow.state.kind).toBe("connecting");
     expect(reduce(c.flow, { type: "action", action: "quickplay" }).connect).toBe(false);
   });
+
+  it("bets: stored in lobby, kept across lobby updates, ignored outside lobby, bet event sends", () => {
+    const entries = [{ playerId: 1, color: 0, amountLamports: "1000000000", shareBps: 10000 }];
+    const bets: ServerMessage = { type: "bets", entries, poolLamports: "1000000000" };
+    const connecting = reduce(initialFlow(), { type: "action", action: "quickplay" }).flow;
+    expect(reduce(connecting, msg(bets)).flow.state.kind).toBe("connecting");
+    const inLobby = reduce(connecting, msg(lobby(1))).flow;
+    expect(reduce(inLobby, { type: "bet", amountLamports: "1000000000" }).send).toEqual([{ type: "bet", amountLamports: "1000000000" }]);
+    const withBets = reduce(inLobby, msg(bets)).flow;
+    expect(withBets.state).toMatchObject({ kind: "lobby", bets: { entries, poolLamports: "1000000000" } });
+    expect(reduce(withBets, msg(lobby(1))).flow.state).toMatchObject({ bets: { poolLamports: "1000000000" } });
+    expect(reduce(connecting, { type: "bet", amountLamports: "1000000000" }).send).toEqual([]);
+  });
 });
