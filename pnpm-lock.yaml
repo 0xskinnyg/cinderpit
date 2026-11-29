@@ -26,6 +26,9 @@ importers:
       '@cinderpit/sim':
         specifier: workspace:*
         version: link:../../packages/sim
+      tweetnacl:
+        specifier: ^1.0.3
+        version: 1.0.3
       ws:
         specifier: ^8.23.1
         version: 8.23.1(bufferutil@4.2.0)(utf-8-validate@6.1.0)
@@ -711,6 +714,9 @@ packages:
 
   tr46@0.0.3:
     resolution: {integrity: sha512-N3WMsuqV66lT30CrXNbEjx4GEwlow3v6rr4mCcv6prnfwhS01rkgyFdjPNBYd9br7LpXV1+Emh01fHnq2Gdgrw==}
+
+  tweetnacl@1.0.3:
+    resolution: {integrity: sha512-6rt+RN7aOi1nGMyC4Xa5DdYiukl2UWCbcJft7YhxReBGQD7OAM8Pbxw6YMo4r2diNEA8FEmu32YOn9rhaiE5yw==}
 
   typescript@5.9.3:
     resolution: {integrity: sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==}
@@ -1400,6 +1406,8 @@ snapshots:
   tinyspy@4.0.6: {}
 
   tr46@0.0.3: {}
+
+  tweetnacl@1.0.3: {}
 
   typescript@5.9.3: {}
 
