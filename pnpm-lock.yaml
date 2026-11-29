@@ -39,6 +39,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@cinderpit/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
       '@cinderpit/render':
         specifier: workspace:*
         version: link:../../packages/render
