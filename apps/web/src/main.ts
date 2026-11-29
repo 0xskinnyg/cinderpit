@@ -1,7 +1,13 @@
 import { asciify, warlockCells, type Cells } from "@cinderpit/render";
 import { botInput, createBrain, createGame, step, SPELL_DEFS, SPELLS, type Brain, type Game, type Input, type SpellId } from "@cinderpit/sim";
 import { Fx, PALETTE } from "./fx.js";
-import { drawBanner, drawBoard, drawMenu, drawSpells, drawTop, type Screen } from "./hud.js";
+import { drawBanner, drawBoard, drawMenu, drawOnline, drawSpells, drawTop, type OnlineView, type Screen } from "./hud.js";
+import { OnlineSession } from "./onlineConnect.js";
+import { menuKey, openMenu, type OnlineMenu } from "./onlineMenu.js";
+import { showReconnectBanner, type FlowState } from "./onlineFlow.js";
+import { loadName, saveName } from "./playerName.js";
+import { resolveServerUrl } from "./serverUrl.js";
+import { webSocketFactory } from "./net.js";
 import { COLS, ROWS, Scene, makeView, toCellX, toCellY, type View } from "./scene.js";
 
 const NAMES = ["YOU", "IGNIS", "VOLT", "MORTIS", "NYX", "KAEL"];
@@ -31,7 +37,7 @@ function layout(): void {
 addEventListener("resize", layout);
 
 // ---------- game state ----------
-type Mode = "menu" | "play";
+type Mode = "menu" | "play" | "online";
 let mode: Mode = "menu";
 let game!: Game;
 let brains: Brain[] = [];
@@ -48,6 +54,54 @@ function newGame(human: boolean): void {
   brains = game.warlocks.map((w) => createBrain(seed, w.id, level));
   me = human ? 0 : -1;
   pendingMove = null; pendingCast = null; demoWait = 0;
+}
+
+// ---------- online ----------
+// The menu and connection flow only; the lobby UI and match drive come in later tasks.
+let onlineMenu: OnlineMenu = openMenu(loadName(localStorage));
+let session: OnlineSession | null = null;
+const NET_TIMERS = { now: () => performance.now(), setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms), clearTimeout: (h: unknown) => clearTimeout(h as number) };
+let serverError: string | undefined;
+
+function openOnline(): void {
+  const r = resolveServerUrl({ envUrl: import.meta.env.VITE_SERVER_URL as string | undefined, location });
+  serverError = r.ok ? undefined : "bad_server_url";
+  onlineMenu = openMenu(onlineMenu.name);
+  session = r.ok ? new OnlineSession(webSocketFactory(r.url), NET_TIMERS, () => onlineMenu.name) : null;
+  mode = "online";
+}
+function leaveOnline(): void { session?.dispatch({ type: "action", action: "leave" }); session = null; mode = "menu"; }
+
+function describe(st: FlowState): string[] {
+  switch (st.kind) {
+    case "connecting": return ["CONNECTING..."];
+    case "lobby": return [`ROOM ${st.code}`, "", ...st.players.map((p) => `${p.id === st.host ? "* " : "  "}${p.name}`), "", st.isHost ? "[ENTER] start" : "waiting for the host"];
+    case "countdown": case "playing": case "shop": return ["MATCH STARTING", "", "online matches are not playable in this build yet"];
+    case "ended": return ["MATCH OVER", "", "[ENTER] back"];
+    case "menu": return [];
+  }
+}
+
+function onlineKey(e: KeyboardEvent): void {
+  if (e.ctrlKey) return;
+  const handled = e.key.length === 1 || e.key === "Escape" || e.key === "Enter" || e.key === "Backspace";
+  if (handled) e.preventDefault();
+  const f = session?.flow;
+  if (!session || !f) { if (e.code === "Escape") mode = "menu"; return; }
+  if (f.state.kind === "menu") {
+    const r = menuKey(onlineMenu, e.key);
+    onlineMenu = r.menu;
+    const a = r.action;
+    if (!a) return;
+    if (a.type === "cancel") leaveOnline();
+    else if (a.type === "saveName") onlineMenu = { ...onlineMenu, name: saveName(localStorage, a.name) };
+    else if (a.type === "quickplay") session.dispatch({ type: "action", action: "quickplay" });
+    else if (a.type === "create") session.dispatch({ type: "action", action: "create" });
+    else session.dispatch({ type: "join", code: a.code });
+    return;
+  }
+  if (e.code === "Escape") leaveOnline();
+  else if (e.code === "Enter") session.dispatch({ type: "action", action: f.state.kind === "ended" ? "back" : "start" });
 }
 
 // ---------- input ----------
@@ -79,12 +133,14 @@ addEventListener("mouseup", () => { moveHeld = false; });
 const MOVE_CODES: Record<string, string> = { KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", ArrowUp: "w", ArrowLeft: "a", ArrowDown: "s", ArrowRight: "d" };
 addEventListener("keydown", (e) => {
   if (e.metaKey || e.altKey) return;
+  if (mode === "online") { onlineKey(e); return; }
   const k = e.key.toLowerCase();
   if (e.code === "Space") { fast = true; e.preventDefault(); return; }
   const mv = MOVE_CODES[e.code];
   if (mode === "play" && mv) { held.add(mv); e.preventDefault(); return; }
   if (mode === "menu") {
-    if (e.code === "Enter" || e.code === "NumpadEnter") { newGame(true); mode = "play"; helpT = 8; }
+    if (e.code === "KeyO") openOnline();
+    else if (e.code === "Enter" || e.code === "NumpadEnter") { newGame(true); mode = "play"; helpT = 8; }
     else if (/^(Digit|Numpad)[2-6]$/.test(e.code)) { players = Number(e.code.slice(-1)); newGame(false); }
     else if (e.code === "KeyD") { level = ((level + 1) % 3) as 0 | 1 | 2; newGame(false); }
     return;
@@ -240,7 +296,16 @@ function render(t: number): void {
   }
 
   if (mode === "menu") drawMenu(screen, players, level, t);
-  else {
+  else if (mode === "online") {
+    const f = session?.flow;
+    const inMenu = !f || f.state.kind === "menu";
+    const lines = inMenu ? null : describe(f.state);
+    if (lines && f && showReconnectBanner(f)) lines.push("", "RECONNECTING...");
+    if (lines && f?.pingMs != null) lines.push(`ping ${Math.round(f.pingMs)} ms`);
+    const err = serverError ?? (f && f.state.kind === "menu" ? f.state.error : undefined) ?? onlineMenu.error;
+    const view: OnlineView = { field: onlineMenu.field, name: onlineMenu.name, code: onlineMenu.code, error: err, lines };
+    drawOnline(screen, view);
+  } else {
     drawBoard(screen, game, me); drawTop(screen, game); drawSpells(screen, game, me); drawBanner(screen, game, me);
     if (helpT > 0) screen.center(ROWS - 7, "MOVE: WASD / arrows / right-click     CAST: Q F E R T Y C toward the cursor     LEFT-CLICK: fireball", "#ffe9a8");
     const mw = game.warlocks.find((w) => w.id === me);
@@ -248,7 +313,7 @@ function render(t: number): void {
     if (mw?.dest) screen.put(Math.round(toCellX(view, mw.dest.x)), Math.round(toCellY(view, mw.dest.y)), "x", "#ffffff", 0.7);
     screen.put(Math.round(mouse.col - 0.5), Math.round(mouse.row - 0.5), "+", "#ffffff");
   }
-  if (mode === "menu") screen.put(Math.round(mouse.col - 0.5), Math.round(mouse.row - 0.5), "+", "#ffffff");
+  if (mode !== "play") screen.put(Math.round(mouse.col - 0.5), Math.round(mouse.row - 0.5), "+", "#ffffff");
   frame++;
 }
 
@@ -259,7 +324,7 @@ function loop(now: number): void {
   const speed = fast || (mw && !mw.alive && game.phase === "fight") ? 3 : 1;
   acc += dt * speed;
   while (acc >= game.cfg.dt) { tickOnce(); acc -= game.cfg.dt; }
-  if (mode === "menu" && game.matchWinner >= 0) { demoWait += dt; if (demoWait > 4) newGame(false); }
+  if (mode !== "play" && game.matchWinner >= 0) { demoWait += dt; if (demoWait > 4) newGame(false); }
   fx.update(dt, game);
   if (helpT > 0 && game.phase === "fight") helpT -= dt;
   render(now / 1000);
