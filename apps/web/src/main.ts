@@ -6,6 +6,10 @@ import { OnlineSession } from "./onlineConnect.js";
 import { menuKey, openMenu, type OnlineMenu } from "./onlineMenu.js";
 import { showReconnectBanner, type FlowState } from "./onlineFlow.js";
 import { loadName, saveName } from "./playerName.js";
+import { LobbyScreen } from "./lobbyScreen.js";
+import { lobbyKey } from "./lobbyKeys.js";
+import { COUNTDOWN_SECONDS, secondsLeft } from "./countdown.js";
+import { loadSkin, saveSkin } from "./skin.js";
 import { resolveServerUrl } from "./serverUrl.js";
 import { webSocketFactory } from "./net.js";
 import { COLS, ROWS, Scene, makeView, toCellX, toCellY, type View } from "./scene.js";
@@ -63,20 +67,45 @@ let session: OnlineSession | null = null;
 const NET_TIMERS = { now: () => performance.now(), setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms), clearTimeout: (h: unknown) => clearTimeout(h as number) };
 let serverError: string | undefined;
 
+let lobby: LobbyScreen | null = null;
+let countdownStartedAt: number | null = null;
+/** Fake wallet: approves every bet. A real wallet implements the same `Wallet` interface later. */
+const fakeWallet = { confirm: (_amountLamports: string): Promise<boolean> => Promise.resolve(true) };
+function makeLobby(): LobbyScreen {
+  return new LobbyScreen({
+    send: (msg) => { if (msg.type === "bet") session?.dispatch({ type: "bet", amountLamports: msg.amountLamports }); },
+    wallet: fakeWallet,
+    saveSkin: (skin) => { saveSkin(localStorage, skin); },
+    playerId: () => session?.flow.playerId ?? null,
+  }, loadSkin(localStorage));
+}
+/** Keeps the lobby screen and countdown timer in step with the flow state. Called every frame. */
+function syncOnline(nowMs: number): void {
+  const st = session?.flow.state;
+  if (st?.kind === "lobby") { lobby ??= makeLobby(); lobby.setBets({ entries: st.bets.entries, poolLamports: st.bets.poolLamports }); }
+  else lobby = null;
+  if (st?.kind === "countdown") {
+    countdownStartedAt ??= nowMs;
+    if (secondsLeft(countdownStartedAt, nowMs) === 0) session?.dispatch({ type: "action", action: "countdownDone" });
+  } else countdownStartedAt = null;
+}
+
 function openOnline(): void {
   const r = resolveServerUrl({ envUrl: import.meta.env.VITE_SERVER_URL as string | undefined, location });
   serverError = r.ok ? undefined : "bad_server_url";
   onlineMenu = openMenu(onlineMenu.name);
+  lobby = null; countdownStartedAt = null;
   session = r.ok ? new OnlineSession(webSocketFactory(r.url), NET_TIMERS, () => onlineMenu.name) : null;
   mode = "online";
 }
-function leaveOnline(): void { session?.dispatch({ type: "action", action: "leave" }); session = null; mode = "menu"; }
+function leaveOnline(): void { session?.dispatch({ type: "action", action: "leave" }); session = null; lobby = null; countdownStartedAt = null; mode = "menu"; }
 
 function describe(st: FlowState): string[] {
   switch (st.kind) {
     case "connecting": return ["CONNECTING..."];
-    case "lobby": return [`ROOM ${st.code}`, "", ...st.players.map((p) => `${p.id === st.host ? "* " : "  "}${p.name}`), "", st.isHost ? "[ENTER] start" : "waiting for the host"];
-    case "countdown": case "playing": case "shop": return ["MATCH STARTING", "", "online matches are not playable in this build yet"];
+    case "lobby": return [];
+    case "countdown": return ["MATCH STARTING", "", String(countdownStartedAt === null ? COUNTDOWN_SECONDS : secondsLeft(countdownStartedAt, performance.now()))];
+    case "playing": case "shop": return ["MATCH STARTING", "", "online matches are not playable in this build yet"];
     case "ended": return ["MATCH OVER", "", "[ENTER] back"];
     case "menu": return [];
   }
@@ -98,6 +127,16 @@ function onlineKey(e: KeyboardEvent): void {
     else if (a.type === "quickplay") session.dispatch({ type: "action", action: "quickplay" });
     else if (a.type === "create") session.dispatch({ type: "action", action: "create" });
     else session.dispatch({ type: "join", code: a.code });
+    return;
+  }
+  if (f.state.kind === "lobby" && lobby) {
+    const a = lobbyKey(e.key, { isHost: f.state.isHost, hasSelection: lobby.selected !== null });
+    if (!a) return;
+    if (a.type === "leave") leaveOnline();
+    else if (a.type === "skin") lobby.nextSkin(a.dir);
+    else if (a.type === "select") lobby.select(a.index);
+    else if (a.type === "confirm") void lobby.confirm();
+    else session.dispatch({ type: "action", action: "start" });
     return;
   }
   if (e.code === "Escape") leaveOnline();
@@ -299,12 +338,17 @@ function render(t: number): void {
   else if (mode === "online") {
     const f = session?.flow;
     const inMenu = !f || f.state.kind === "menu";
+    syncOnline(performance.now());
     const lines = inMenu ? null : describe(f.state);
     if (lines && f && showReconnectBanner(f)) lines.push("", "RECONNECTING...");
     if (lines && f?.pingMs != null) lines.push(`ping ${Math.round(f.pingMs)} ms`);
     const err = serverError ?? (f && f.state.kind === "menu" ? f.state.error : undefined) ?? onlineMenu.error;
     const view: OnlineView = { field: onlineMenu.field, name: onlineMenu.name, code: onlineMenu.code, error: err, lines };
-    drawOnline(screen, view);
+    if (lobby && f?.state.kind === "lobby") {
+      lobby.draw(screen, COLS, ROWS);
+      screen.put(2, ROWS - 3, `ROOM ${f.state.code}   ${f.state.players.length} in lobby   ${f.state.isHost ? "[S] start" : "waiting for the host"}   [ESC] leave`, "#e8dccc");
+      if (lines && lines.length) screen.put(2, ROWS - 2, lines.join(" "), "#8a7a70");
+    } else drawOnline(screen, view);
   } else {
     drawBoard(screen, game, me); drawTop(screen, game); drawSpells(screen, game, me); drawBanner(screen, game, me);
     if (helpT > 0) screen.center(ROWS - 7, "MOVE: WASD / arrows / right-click     CAST: Q F E R T Y C toward the cursor     LEFT-CLICK: fireball", "#ffe9a8");
