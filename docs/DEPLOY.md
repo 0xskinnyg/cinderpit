@@ -13,6 +13,9 @@ authoritative room loop is a poor fit for that, so the game server stays on a pl
 
 ## Web on Vercel, first time (about two minutes)
 
+The owner deploys from the Vercel dashboard; no CLI step or other human action is needed from the repo side. The CLI
+commands below are optional. Set `VITE_SERVER_URL` in the project settings once the game server exists (see below).
+
 ```sh
 cd ~/workspace/cinderpit
 npx vercel login          # once
