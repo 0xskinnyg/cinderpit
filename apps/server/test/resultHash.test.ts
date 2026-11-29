@@ -22,4 +22,13 @@ describe("resultHash", () => {
   it("rejects non-finite numbers", () => {
     expect(() => resultHash({ ...base, seed: NaN })).toThrow();
   });
+  it("throws for unsupported types", () => {
+    expect(() => canonicalJson(1n)).toThrow();
+    expect(() => canonicalJson(() => 1)).toThrow();
+    expect(() => canonicalJson(Symbol("s"))).toThrow();
+  });
+  it("drops undefined members and encodes undefined array items as null", () => {
+    expect(canonicalJson({ a: undefined, b: 1 })).toBe(canonicalJson({ b: 1 }));
+    expect(canonicalJson([undefined])).toBe("[null]");
+  });
 });

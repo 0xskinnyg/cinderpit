@@ -52,6 +52,7 @@ export class PaidRoomGate {
   private st: GateState = "idle";
   private deadline = 0;
   private settleDone = false;
+  private inFlight: Promise<GateState> | null = null;
 
   constructor(private readonly o: PaidRoomGateOptions) {}
 
@@ -67,7 +68,17 @@ export class PaidRoomGate {
   }
 
   /** Checks deposits. All in: ready. Past the deadline with one missing: refund and cancel. */
-  async poll(nowMs: number): Promise<GateState> {
+  poll(nowMs: number): Promise<GateState> {
+    // Concurrent polls share one check, so a refund can never be sent twice.
+    if (this.inFlight) return this.inFlight;
+    const p = this.pollOnce(nowMs).finally(() => {
+      this.inFlight = null;
+    });
+    this.inFlight = p;
+    return p;
+  }
+
+  private async pollOnce(nowMs: number): Promise<GateState> {
     if (this.st !== "waiting") return this.st;
     const got = new Set(await this.o.settler.confirmDeposits(this.o.matchId));
     if (this.o.players.every((p) => got.has(p))) {
@@ -79,7 +90,11 @@ export class PaidRoomGate {
     return this.st;
   }
 
-  /** Settles once, for a winner who is a player. Later calls are no-ops. Returns whether it settled now. */
+  /**
+   * Settles once, for a winner who is a player. Later calls are no-ops. Returns whether it settled now.
+   * If `settler.settle` rejects, the gate stays "settled" and does not retry; the
+   * real (web3.js) Settler must handle retries or failure itself.
+   */
   async settle(winner: string, hash: string): Promise<boolean> {
     if (this.st !== "ready" || this.settleDone) return false;
     if (!this.o.players.includes(winner)) throw new Error(`settle: ${winner} is not a player`);

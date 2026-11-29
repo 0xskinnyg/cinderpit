@@ -58,4 +58,19 @@ describe("PaidRoomGate", () => {
     expect(await gate.settle("A", "h")).toBe(false);
     expect(settler.calls.some((c) => c.op === "settle")).toBe(false);
   });
+
+  it("calling open twice records only one openMatch", async () => {
+    const { settler, gate } = make();
+    await gate.open(0);
+    await gate.open(5);
+    expect(settler.calls.filter((c) => c.op === "openMatch")).toHaveLength(1);
+  });
+
+  it("concurrent polls past the deadline refund exactly once", async () => {
+    const { settler, gate } = make();
+    await gate.open(0);
+    const r = await Promise.all([gate.poll(1000), gate.poll(1000)]);
+    expect(r).toEqual(["cancelled", "cancelled"]);
+    expect(settler.calls.filter((c) => c.op === "refund")).toHaveLength(1);
+  });
 });
