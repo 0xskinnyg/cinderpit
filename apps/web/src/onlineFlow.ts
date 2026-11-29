@@ -43,6 +43,15 @@ export interface FlowResult {
   close: boolean;
 }
 
+// Copied from apps/server/src/roomCode.ts (the web bundle must not import from apps/server).
+export const ROOM_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ";
+export const ROOM_CODE_LENGTH = 5;
+/** Server errors that leave the session intact; every other error code is fatal. */
+export const NON_FATAL_ERRORS: ReadonlySet<string> = new Set(["not_host"]);
+
+const validCode = (c: string): boolean =>
+  c.length === ROOM_CODE_LENGTH && [...c].every((ch) => ROOM_CODE_ALPHABET.includes(ch));
+
 export const initialFlow = (): Flow => ({ state: { kind: "menu" }, playerId: null, status: "closed", pingMs: null, pending: null });
 
 export const showReconnectBanner = (f: Flow): boolean => f.status === "reconnecting" && f.state.kind !== "menu";
@@ -67,7 +76,7 @@ export function reduce(f: Flow, ev: FlowEvent): FlowResult {
     case "join": {
       if (s.kind !== "menu") return res(f);
       const code = ev.code.trim().toUpperCase();
-      if (code.length < 1 || code.length > 16) return res({ ...f, state: { kind: "menu", error: "bad_code" } });
+      if (!validCode(code)) return res({ ...f, state: { kind: "menu", error: "bad_code" } });
       return startConnect(f, { type: "join", code });
     }
     case "action": return onAction(f, ev.action);
@@ -88,7 +97,7 @@ function onAction(f: Flow, a: Extract<FlowEvent, { type: "action" }>["action"]):
     case "back": return s.kind === "ended" ? toMenu(f) : res(f);
     case "start":
       // The protocol's `ready` is the host's start press (and non-hosts' ready-up).
-      return s.kind === "lobby" ? res(f, { send: [{ type: "ready" }] }) : res(f);
+      return s.kind === "lobby" && s.isHost ? res(f, { send: [{ type: "ready" }] }) : res(f);
     case "countdownDone": return s.kind === "countdown" ? res({ ...f, state: { kind: "playing", start: s.start } }) : res(f);
   }
 }
@@ -109,7 +118,7 @@ function onMessage(f: Flow, msg: ServerMessage): FlowResult {
     }
     case "start": return s.kind === "lobby" ? res({ ...f, state: { kind: "countdown", start: msg } }) : res(f);
     case "end": return s.kind === "countdown" || s.kind === "playing" ? res({ ...f, state: { kind: "ended", winner: msg.winner } }) : res(f);
-    case "error": return toMenu(f, msg.code);
+    case "error": return NON_FATAL_ERRORS.has(msg.code) ? res(f) : toMenu(f, msg.code);
     default: return res(f); // snap, events, pong handled elsewhere
   }
 }

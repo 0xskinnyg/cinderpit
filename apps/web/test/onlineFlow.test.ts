@@ -20,11 +20,11 @@ describe("onlineFlow", () => {
   it("create and join send the right messages", () => {
     const c = run(initialFlow(), { type: "action", action: "create" }, msg({ type: "welcome", id: 1, token: "t" }));
     expect(c.send).toEqual([{ type: "create" }]);
-    const j = run(initialFlow(), { type: "join", code: " ab12 " }, msg({ type: "welcome", id: 2, token: "t" }));
-    expect(j.send).toEqual([{ type: "join", code: "AB12" }]);
+    const j = run(initialFlow(), { type: "join", code: " abcde " }, msg({ type: "welcome", id: 2, token: "t" }));
+    expect(j.send).toEqual([{ type: "join", code: "ABCDE" }]);
   });
   it("rejects empty or oversized join codes without connecting", () => {
-    for (const code of ["  ", "x".repeat(17)]) {
+    for (const code of ["  ", "x".repeat(17), "ABCD", "ABCDI", "ABCD2"]) {
       const r = run(initialFlow(), { type: "join", code });
       expect(r.connect).toBe(false);
       expect(r.flow.state).toEqual({ kind: "menu", error: "bad_code" });
@@ -57,6 +57,24 @@ describe("onlineFlow", () => {
     const r = reduce(c.flow, msg({ type: "error", code: "room_full", message: "full" }));
     expect(r.flow.state).toEqual({ kind: "menu", error: "room_full" });
     expect(r.close).toBe(true);
+  });
+  it("non-host start sends nothing", () => {
+    const base = run(initialFlow(), { type: "action", action: "quickplay" }, msg({ type: "welcome", id: 2, token: "t" }), msg(lobby(1)));
+    expect(base.flow.state).toMatchObject({ kind: "lobby", isHost: false });
+    const r = reduce(base.flow, { type: "action", action: "start" });
+    expect(r.send).toEqual([]);
+    expect(r.flow).toEqual(base.flow);
+  });
+  it("not_host error keeps state without closing; fatal codes still close", () => {
+    const base = run(initialFlow(), { type: "action", action: "quickplay" }, msg({ type: "welcome", id: 2, token: "t" }), msg(lobby(1)));
+    const r = reduce(base.flow, msg({ type: "error", code: "not_host", message: "x" }));
+    expect(r.flow).toEqual(base.flow);
+    expect(r.close).toBe(false);
+    for (const code of ["room_full", "bad_code", "no_such_room"]) {
+      const f = reduce(base.flow, msg({ type: "error", code, message: "x" }));
+      expect(f.flow.state).toEqual({ kind: "menu", error: code });
+      expect(f.close).toBe(true);
+    }
   });
   it("leave closes and returns to menu", () => {
     const c = run(initialFlow(), { type: "action", action: "quickplay" });
