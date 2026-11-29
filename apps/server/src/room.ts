@@ -1,4 +1,4 @@
-import { botInput, createBrain, createGame, snapshot, step, SPELLS } from "@cinderpit/sim";
+import { botInput, createBrain, createGame, shopBuy, shopSeconds, snapshot, step, SPELLS } from "@cinderpit/sim";
 import type { Brain, Game, Input, MatchRecord, PlayerSpec, Snapshot } from "@cinderpit/sim";
 import { BET_PRESET_LAMPORTS } from "@cinderpit/protocol";
 import type { ServerMessage } from "@cinderpit/protocol";
@@ -46,6 +46,8 @@ export class Room {
   private acc = 0;
   private ended = false;
   private recorder: MatchRecorder | null = null;
+  /** Whole seconds of the current shop phase already announced; -1 outside the shop. */
+  private shopSec = -1;
 
   constructor(opts: RoomOptions) {
     this.seed = opts.seed;
@@ -230,6 +232,33 @@ export class Room {
     m.pending = input;
   }
 
+  /** Buy an item for a player. Only valid in the shop phase; failures send an `error` to that player. */
+  buy(playerId: number, itemId: string): boolean {
+    const g = this.game;
+    const m = this.members.find((x) => x.id === playerId);
+    if (!m) return false;
+    if (!g) return this.reject(playerId, "not_shop", "the shop is closed");
+    const r = shopBuy(g, m.warlock, itemId);
+    if (!r.ok) return this.reject(playerId, r.reason, `cannot buy: ${r.reason}`);
+    this.sendShop(g, m);
+    return true;
+  }
+
+  private sendShop(g: Game, m: Member): void {
+    const w = g.warlocks.find((x) => x.id === m.warlock);
+    if (!w) return;
+    this.send(m.id, { type: "shop", gold: w.gold, items: [...w.items], secondsLeft: Math.max(0, shopSeconds(g) - g.phaseT) });
+  }
+
+  /** Shop state on entering the shop and then about once per second. */
+  private shopTick(g: Game): void {
+    if (g.phase !== "shop") { this.shopSec = -1; return; }
+    const sec = Math.floor(g.phaseT + 1e-9);
+    if (sec === this.shopSec) return;
+    this.shopSec = sec;
+    for (const m of this.members) if (m.awaySince === null) this.sendShop(g, m);
+  }
+
   /** Messages produced outside a tick (lobby, start, errors), without running the sim. */
   drain(): Map<number, ServerMessage[]> {
     const out = this.outbox;
@@ -265,6 +294,7 @@ export class Room {
     for (const [id, brain] of this.brains) inputs[id] = botInput(g, id, brain);
     this.recorder?.tick(inputs);
     step(g, inputs);
+    this.shopTick(g);
     const snap = snapshot(g);
     for (const m of this.members) {
       if (m.awaySince !== null) continue;
