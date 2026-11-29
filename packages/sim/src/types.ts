@@ -32,6 +32,7 @@ export interface Warlock {
   dest: Vec | null;
   hp: number; taken: number; alive: boolean;
   cd: Record<SpellId, number>;
+  levels: Record<SpellId, number>;
   shield: number; stun: number; immortal: number;
   lastHitBy: number; lastHitTick: number;
   facing: number;
