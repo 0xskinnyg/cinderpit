@@ -8,6 +8,7 @@
   "dependencies": {
     "@cinderpit/protocol": "workspace:*",
     "@cinderpit/sim": "workspace:*",
+    "tweetnacl": "^1.0.3",
     "ws": "^8.23.1",
     "zod": "^3.25.0"
   },

@@ -26,6 +26,10 @@ const samples: Message[] = [
   { type: "end", winner: 1 },
   { type: "pong", t: 12.5 },
   { type: "error", code: "bad", message: "nope" },
+  { type: "authStart", pubkey: "11111111111111111111111111111112" },
+  { type: "authProve", pubkey: "11111111111111111111111111111112", signature: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==" },
+  { type: "authNonce", nonce: "abc123", expiresAt: 61000 },
+  { type: "authOk", pubkey: "11111111111111111111111111111112" },
 ];
 
 describe("protocol codec", () => {
@@ -111,5 +115,13 @@ describe("protocol codec", () => {
     expect(decode("null").ok).toBe(false);
     expect(decode("[]").ok).toBe(false);
     expect(decode(123 as unknown as string).ok).toBe(false);
+  });
+
+  it("rejects malformed wallet auth fields", () => {
+    expect(decode('{"type":"authStart","pubkey":"0OIl"}').ok).toBe(false);
+    expect(decode('{"type":"authStart","pubkey":"11111111111111111111111111111112xyyyyyyyyyyyyyyyyyyyy"}').ok).toBe(false);
+    expect(decode('{"type":"authProve","pubkey":"11111111111111111111111111111112","signature":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}').ok).toBe(false);
+    const huge = JSON.stringify({ type: "authProve", pubkey: "11111111111111111111111111111112", signature: "A".repeat(5000) });
+    expect(decode(huge)).toMatchObject({ ok: false, error: { code: "too_large" } });
   });
 });

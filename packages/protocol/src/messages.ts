@@ -27,6 +27,10 @@ export const GameEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("match"), winner: int }).strict(),
 ]);
 
+// Solana public keys are base58 (32 to 44 chars); ed25519 signatures are 64 bytes, base64 (88 chars).
+export const Base58Pubkey = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, "invalid pubkey");
+export const Base64Signature = z.string().regex(/^[A-Za-z0-9+/]{86}==$/, "invalid signature");
+
 export const ClientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("hello"), name: z.string().min(1).max(32), token: z.string().max(128).optional() }).strict(),
   z.object({ type: z.literal("create") }).strict(),
@@ -39,6 +43,8 @@ export const ClientMessage = z.discriminatedUnion("type", [
     cast: z.object({ spell, x: num, y: num }).strict().optional(),
   }).strict(),
   z.object({ type: z.literal("ping"), t: num }).strict(),
+  z.object({ type: z.literal("authStart"), pubkey: Base58Pubkey }).strict(),
+  z.object({ type: z.literal("authProve"), pubkey: Base58Pubkey, signature: Base64Signature }).strict(),
 ]);
 
 export const ServerMessage = z.discriminatedUnion("type", [
@@ -53,6 +59,8 @@ export const ServerMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("events"), tick: int, events: z.array(GameEventSchema).max(64) }).strict(),
   z.object({ type: z.literal("end"), winner: int }).strict(),
   z.object({ type: z.literal("pong"), t: num }).strict(),
+  z.object({ type: z.literal("authNonce"), nonce: z.string().min(1).max(128), expiresAt: num }).strict(),
+  z.object({ type: z.literal("authOk"), pubkey: Base58Pubkey }).strict(),
   z.object({ type: z.literal("error"), code: z.string().max(64), message: z.string().max(256) }).strict(),
 ]);
 
