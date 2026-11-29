@@ -1,3 +1,5 @@
+import type { ItemId } from "./items.js";
+
 export const SPELLS = ["fireball", "lightning", "meteor", "blink", "boomerang", "gravity", "reflect"] as const;
 export type SpellId = (typeof SPELLS)[number];
 
@@ -34,6 +36,7 @@ export interface Warlock {
   lastHitBy: number; lastHitTick: number;
   facing: number;
   wins: number; kills: number;
+  gold: number; items: ItemId[];
 }
 
 export type MissileKind = "fireball" | "boomerang" | "orb";
