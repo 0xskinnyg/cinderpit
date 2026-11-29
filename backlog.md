@@ -104,7 +104,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   `apps/chain/scripts/e2e-local.ts`: starts `solana-test-validator`, deploys the program, airdrops three
   wallets, runs a 2-player wagered match against the loopback server with bot-driven clients, and checks the
   winner's balance rose by pot minus fee. Not part of `pnpm test`. Document the command in `docs/SOLANA.md`.
-- [ ] C10 Devnet runbook and first devnet match (after: C9)
+- [x] C10 Devnet runbook and first devnet match (after: C9)
   A `scripts/devnet.ts` that deploys to devnet with the person's CLI keypair, funds the authority by airdrop (with
   retry and rate-limit messages), and prints the program id. Add the devnet steps and the verified program id to
   `docs/SOLANA.md`. If the airdrop is rate limited, say what to try (the faucet site, waiting) instead of failing.
