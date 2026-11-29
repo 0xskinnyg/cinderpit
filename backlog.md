@@ -133,7 +133,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   The server writes `{seed, cfg, players, inputs per tick}` for each finished match as one JSON line to a file
   chosen by `REPLAY_DIR` (optional). `packages/sim` gets `replay(record)` that re-runs the match and returns the
   final state. Test that replaying a recorded bot match gives the identical final state.
-- [ ] O13 Latency and load check (after: O4)
+- [x] O13 Latency and load check (after: O4)
   A script `apps/server/scripts/load.ts` that starts the server on loopback and runs N=20 rooms of 4 bot clients
   for 60 s, then prints tick-time p50/p99, bytes per second per player and dropped inputs. Add the measured
   numbers to `docs/DEPLOY.md` as the capacity guideline. The script is not part of `pnpm test`.
