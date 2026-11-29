@@ -97,7 +97,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   Wallet Standard adapter, a built-in dev wallet (keypair in localStorage, devnet only, with an Airdrop button),
   `VITE_SOLANA_CLUSTER` defaulting to `localnet`. Menu: Wagered Room with stake, deposit status, explorer link.
   The dev wallet refuses to exist on any cluster other than localnet, devnet or testnet. Test the pure parts.
-- [ ] C9 Local end to end script (after: C7, C8)
+- [x] C9 Local end to end script (after: C7, C8)
   `apps/chain/scripts/e2e-local.ts`: starts `solana-test-validator`, deploys the program, airdrops three
   wallets, runs a 2-player wagered match against the loopback server with bot-driven clients, and checks the
   winner's balance rose by pot minus fee. Not part of `pnpm test`. Document the command in `docs/SOLANA.md`.
