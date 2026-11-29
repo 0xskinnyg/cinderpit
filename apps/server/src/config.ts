@@ -7,6 +7,8 @@ export interface ServerConfig {
   /** Wagered room stake limits, in lamports. */
   minStakeLamports: bigint;
   maxStakeLamports: bigint;
+  /** Directory for finished-match records; unset disables recording. */
+  replayDir?: string;
 }
 
 export class ConfigError extends Error {
@@ -36,6 +38,7 @@ const EnvSchema = z.object({
   ALLOWED_ORIGINS: z.string().default(""),
   MIN_STAKE_LAMPORTS: lamportsString("MIN_STAKE_LAMPORTS").default("10000000"),
   MAX_STAKE_LAMPORTS: lamportsString("MAX_STAKE_LAMPORTS").default("1000000000"),
+  REPLAY_DIR: z.string().trim().min(1, "REPLAY_DIR must not be empty").optional(),
 }).refine((e) => e.MAX_STAKE_LAMPORTS >= e.MIN_STAKE_LAMPORTS, {
   path: ["MAX_STAKE_LAMPORTS"],
   message: "MAX_STAKE_LAMPORTS must be at least MIN_STAKE_LAMPORTS",
@@ -49,6 +52,7 @@ export function parseConfig(env: Readonly<Record<string, string | undefined>>): 
     ALLOWED_ORIGINS: env.ALLOWED_ORIGINS,
     MIN_STAKE_LAMPORTS: env.MIN_STAKE_LAMPORTS,
     MAX_STAKE_LAMPORTS: env.MAX_STAKE_LAMPORTS,
+    REPLAY_DIR: env.REPLAY_DIR,
   });
   if (!r.success) {
     const lines = r.error.issues.map((i) => `${i.path.join(".") || "env"}: ${i.message}`);
@@ -62,5 +66,6 @@ export function parseConfig(env: Readonly<Record<string, string | undefined>>): 
       .filter((s) => s.length > 0),
     minStakeLamports: r.data.MIN_STAKE_LAMPORTS,
     maxStakeLamports: r.data.MAX_STAKE_LAMPORTS,
+    ...(r.data.REPLAY_DIR !== undefined ? { replayDir: r.data.REPLAY_DIR } : {}),
   };
 }
