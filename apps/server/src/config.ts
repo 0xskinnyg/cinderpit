@@ -4,6 +4,9 @@ export interface ServerConfig {
   port: number;
   maxRooms: number;
   allowedOrigins: string[];
+  /** Wagered room stake limits, in lamports. */
+  minStakeLamports: bigint;
+  maxStakeLamports: bigint;
 }
 
 export class ConfigError extends Error {
@@ -16,6 +19,13 @@ export class ConfigError extends Error {
 const intString = (name: string) =>
   z.string().regex(/^\d+$/, `${name} must be a non-negative integer`).transform(Number);
 
+const lamportsString = (name: string) =>
+  z
+    .string()
+    .regex(/^\d+$/, `${name} must be a positive integer`)
+    .transform((v) => BigInt(v))
+    .refine((n) => n > 0n && n <= BigInt(Number.MAX_SAFE_INTEGER), `${name} must be a positive integer`);
+
 const EnvSchema = z.object({
   PORT: intString("PORT")
     .refine((n) => n <= 65535, "PORT must be between 0 and 65535")
@@ -24,6 +34,11 @@ const EnvSchema = z.object({
     .refine((n) => n >= 1, "MAX_ROOMS must be a positive integer")
     .default("100" as never),
   ALLOWED_ORIGINS: z.string().default(""),
+  MIN_STAKE_LAMPORTS: lamportsString("MIN_STAKE_LAMPORTS").default("10000000"),
+  MAX_STAKE_LAMPORTS: lamportsString("MAX_STAKE_LAMPORTS").default("1000000000"),
+}).refine((e) => e.MAX_STAKE_LAMPORTS >= e.MIN_STAKE_LAMPORTS, {
+  path: ["MAX_STAKE_LAMPORTS"],
+  message: "MAX_STAKE_LAMPORTS must be at least MIN_STAKE_LAMPORTS",
 });
 
 /** Parses and validates the environment. Never reads process.env; pass it in. Throws ConfigError. */
@@ -32,6 +47,8 @@ export function parseConfig(env: Readonly<Record<string, string | undefined>>): 
     PORT: env.PORT,
     MAX_ROOMS: env.MAX_ROOMS,
     ALLOWED_ORIGINS: env.ALLOWED_ORIGINS,
+    MIN_STAKE_LAMPORTS: env.MIN_STAKE_LAMPORTS,
+    MAX_STAKE_LAMPORTS: env.MAX_STAKE_LAMPORTS,
   });
   if (!r.success) {
     const lines = r.error.issues.map((i) => `${i.path.join(".") || "env"}: ${i.message}`);
@@ -43,5 +60,7 @@ export function parseConfig(env: Readonly<Record<string, string | undefined>>): 
     allowedOrigins: r.data.ALLOWED_ORIGINS.split(",")
       .map((s) => s.trim())
       .filter((s) => s.length > 0),
+    minStakeLamports: r.data.MIN_STAKE_LAMPORTS,
+    maxStakeLamports: r.data.MAX_STAKE_LAMPORTS,
   };
 }
