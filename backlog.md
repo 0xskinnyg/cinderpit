@@ -146,6 +146,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
 ## After online
 
 - [ ] G1 Between-round shop with gold and items (armour, boots, ring)
+  Roboto: first piece merged. Still to do: The server Room and Hub handling of buy (the shop phase, the shop state per player and rejecting purchases outside the shop, each with a test). The shop screen in apps/web (shop UI, gold and items in the HUD, the countdown).
   Roboto: first piece merged. Still to do: The shop messages (buy and shop state) in packages/protocol and the server Room, gold and items in the snapshot, and the shop screen in apps/web.
   Roboto: first piece merged. Still to do: The between-round shop phase and timers (40 s first, 30 s after) in the sim, the shop messages in packages/protocol and the server Room, and the shop screen in apps/web. Gold and items in the snapshot are also still undone.
 - [ ] G2 Spell levels 1 to 6 from the map tables
