@@ -9,6 +9,7 @@ must pass, every guard has a test, no real network in tests (loopback 127.0.0.1 
 
 ## Priority now: online PvP in production (SPEC section 7)
 
+- [ ] ASK-1 Im deploying Cinderpit to vercel as we speak, so no need to configure from the CLI or wait for human action.
 - [x] O1 `packages/protocol`: the wire messages
   New workspace package `@cinderpit/protocol` (no I/O). zod schemas and inferred types for client to server
   `hello {name, token?}`, `create`, `join {code}`, `quickplay`, `ready`, `input {seq, move?, cast?}`, `ping {t}`,
