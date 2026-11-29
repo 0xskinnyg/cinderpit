@@ -88,6 +88,7 @@ export function drawMenu(s: Screen, players: number, level: number, t: number): 
   s.center(18, "Knock them into the lava. The ground shrinks. Hit hard, then hit harder.", "#e8d4c0");
   const lv = ["EASY", "NORMAL", "HARD"][level]!;
   s.center(22, Math.floor(t * 2) % 2 ? "[ ENTER ]  P L A Y" : "  ENTER   P L A Y", "#ffe08a");
+  s.center(23, "[ O ]  PLAY ONLINE", "#9fe08a");
   s.center(24, `[2-6] warlocks: ${players}      [D] bots: ${lv}`, "#c8b4a0");
   s.center(27, "WASD or RIGHT-CLICK move     Q F E R T Y C cast at the cursor     LEFT-CLICK fireball", "#c8b4a0");
   const rows = [
@@ -99,3 +100,35 @@ export function drawMenu(s: Screen, players: number, level: number, t: number): 
   rows.forEach((r, i) => s.put(x0 - 1, 30 + i, r, "#a89684"));
   s.center(36, "The more damage they have taken, the farther they fly.", "#ff9a5a");
 }
+
+export interface OnlineView {
+  field: "main" | "name" | "code";
+  name: string;
+  code: string;
+  error?: string | undefined;
+  /** Status line for a non-menu flow (connecting, lobby, ...). Null shows the entry menu. */
+  lines: string[] | null;
+}
+
+export function drawOnline(s: Screen, v: OnlineView): void {
+  s.plate(Math.floor(COLS / 2) - 40, 8, 80, 28, 0.92);
+  s.center(10, "P L A Y   O N L I N E", "#ffe08a");
+  if (v.lines) {
+    v.lines.forEach((ln, i) => s.center(15 + i, ln, i === 0 ? "#ffd9a0" : "#c8b4a0"));
+    s.center(33, "[ESC] leave", "#a89684");
+    return;
+  }
+  s.center(14, `NAME: ${v.name}${v.field === "name" ? "_" : ""}`, v.field === "name" ? "#ffffff" : "#e8d4c0");
+  s.center(17, "[Q] quick play     [C] create room", "#ffe08a");
+  s.center(19, `[J] join by code: ${v.code.padEnd(5, ".")}${v.field === "code" ? "_" : ""}`, v.field === "code" ? "#ffffff" : "#ffe08a");
+  s.center(21, "[N] edit name", "#ffe08a");
+  if (v.field === "name") s.center(24, "type a name, [ENTER] save, [ESC] back", "#a89684");
+  else if (v.field === "code") s.center(24, "type the 5-letter code, [ENTER] join, [ESC] back", "#a89684");
+  else s.center(24, "[ESC] back to the menu", "#a89684");
+  if (v.error) s.center(28, ERRORS[v.error] ?? `error: ${v.error}`, "#ff5a40");
+}
+
+const ERRORS: Record<string, string> = {
+  bad_code: "That is not a valid room code.",
+  bad_server_url: "The server address is not valid.",
+};
