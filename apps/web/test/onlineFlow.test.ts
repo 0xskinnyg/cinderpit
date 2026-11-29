@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import type { ServerMessage } from "@cinderpit/protocol";
+import { initialFlow, reduce, showReconnectBanner } from "../src/onlineFlow";
+import type { Flow, FlowEvent } from "../src/onlineFlow";
+
+const run = (f: Flow, ...evs: FlowEvent[]) => evs.reduce((acc, e) => reduce(acc.flow, e), { flow: f, send: [], connect: false, close: false } as ReturnType<typeof reduce>);
+const msg = (m: ServerMessage): FlowEvent => ({ type: "message", msg: m });
+const players = [{ id: 1, name: "A" }, { id: 2, name: "B" }];
+const lobby = (host: number): ServerMessage => ({ type: "lobby", code: "ABCD", players, host });
+const start: ServerMessage = { type: "start", seed: 1, cfg: {}, players };
+
+describe("onlineFlow", () => {
+  it("quickplay connects, then sends quickplay after welcome", () => {
+    const a = run(initialFlow(), { type: "action", action: "quickplay" });
+    expect(a.connect).toBe(true);
+    expect(a.flow.state.kind).toBe("connecting");
+    const b = reduce(a.flow, msg({ type: "welcome", id: 1, token: "t" }));
+    expect(b.send).toEqual([{ type: "quickplay" }]);
+  });
+  it("create and join send the right messages", () => {
+    const c = run(initialFlow(), { type: "action", action: "create" }, msg({ type: "welcome", id: 1, token: "t" }));
+    expect(c.send).toEqual([{ type: "create" }]);
+    const j = run(initialFlow(), { type: "join", code: " ab12 " }, msg({ type: "welcome", id: 2, token: "t" }));
+    expect(j.send).toEqual([{ type: "join", code: "AB12" }]);
+  });
+  it("rejects empty or oversized join codes without connecting", () => {
+    for (const code of ["  ", "x".repeat(17)]) {
+      const r = run(initialFlow(), { type: "join", code });
+      expect(r.connect).toBe(false);
+      expect(r.flow.state).toEqual({ kind: "menu", error: "bad_code" });
+    }
+  });
+  it("lobby updates and host detection", () => {
+    const base = run(initialFlow(), { type: "action", action: "create" }, msg({ type: "welcome", id: 1, token: "t" }));
+    const h = reduce(base.flow, msg(lobby(1)));
+    expect(h.flow.state).toMatchObject({ kind: "lobby", code: "ABCD", isHost: true });
+    const g = reduce(base.flow, msg(lobby(2)));
+    expect(g.flow.state).toMatchObject({ kind: "lobby", isHost: false });
+  });
+  it("host start sends ready; outside lobby it is ignored", () => {
+    const base = run(initialFlow(), { type: "action", action: "create" }, msg({ type: "welcome", id: 1, token: "t" }), msg(lobby(1)));
+    expect(reduce(base.flow, { type: "action", action: "start" }).send).toEqual([{ type: "ready" }]);
+    expect(reduce(initialFlow(), { type: "action", action: "start" }).send).toEqual([]);
+  });
+  it("start leads to countdown, then playing, then ended", () => {
+    const l = run(initialFlow(), { type: "action", action: "quickplay" }, msg({ type: "welcome", id: 1, token: "t" }), msg(lobby(1)));
+    const c = reduce(l.flow, msg(start));
+    expect(c.flow.state.kind).toBe("countdown");
+    const p = reduce(c.flow, { type: "action", action: "countdownDone" });
+    expect(p.flow.state.kind).toBe("playing");
+    const e = reduce(p.flow, msg({ type: "end", winner: 2 }));
+    expect(e.flow.state).toEqual({ kind: "ended", winner: 2 });
+    expect(reduce(e.flow, { type: "action", action: "back" }).flow.state.kind).toBe("menu");
+  });
+  it("error returns to the menu and closes", () => {
+    const c = run(initialFlow(), { type: "action", action: "quickplay" });
+    const r = reduce(c.flow, msg({ type: "error", code: "room_full", message: "full" }));
+    expect(r.flow.state).toEqual({ kind: "menu", error: "room_full" });
+    expect(r.close).toBe(true);
+  });
+  it("leave closes and returns to menu", () => {
+    const c = run(initialFlow(), { type: "action", action: "quickplay" });
+    const r = reduce(c.flow, { type: "action", action: "leave" });
+    expect(r.flow.state.kind).toBe("menu");
+    expect(r.close).toBe(true);
+  });
+  it("banner shows on reconnecting and clears on open; ping tracked", () => {
+    const l = run(initialFlow(), { type: "action", action: "quickplay" }, msg({ type: "welcome", id: 1, token: "t" }), msg(lobby(1)));
+    const r = reduce(l.flow, { type: "status", status: "reconnecting" }).flow;
+    expect(showReconnectBanner(r)).toBe(true);
+    // a reconnect welcome keeps the state
+    expect(reduce(r, msg({ type: "welcome", id: 1, token: "t2" })).flow.state.kind).toBe("lobby");
+    const o = reduce(r, { type: "status", status: "open" }).flow;
+    expect(showReconnectBanner(o)).toBe(false);
+    expect(reduce(o, { type: "ping", rttMs: 42 }).flow.pingMs).toBe(42);
+  });
+  it("ignores messages and status in the menu, and messages in invalid states", () => {
+    const m = initialFlow();
+    expect(reduce(m, msg(lobby(1))).flow).toEqual(m);
+    expect(reduce(m, { type: "status", status: "reconnecting" }).flow).toEqual(m);
+    expect(showReconnectBanner({ ...m, status: "reconnecting" })).toBe(false);
+    const c = run(m, { type: "action", action: "quickplay" });
+    expect(reduce(c.flow, msg(start)).flow.state.kind).toBe("connecting");
+    expect(reduce(c.flow, msg({ type: "end", winner: 1 })).flow.state.kind).toBe("connecting");
+    expect(reduce(c.flow, { type: "action", action: "quickplay" }).connect).toBe(false);
+  });
+});

@@ -1,0 +1,115 @@
+// Pure online flow state machine. It consumes NetClient events (messages, status, ping) and UI
+// actions, and returns the next state plus messages to send. No DOM, no I/O.
+import type { ClientMessage, ServerMessage } from "@cinderpit/protocol";
+
+type PlayerInfo = Extract<ServerMessage, { type: "lobby" }>["players"][number];
+type StartMsg = Extract<ServerMessage, { type: "start" }>;
+export type NetStatus = "connecting" | "open" | "reconnecting" | "closed";
+
+export type FlowState =
+  | { kind: "menu"; error?: string }
+  | { kind: "connecting"; intent: Intent }
+  | { kind: "lobby"; code: string; players: PlayerInfo[]; host: number; isHost: boolean }
+  | { kind: "countdown"; start: StartMsg }
+  | { kind: "playing"; start: StartMsg }
+  | { kind: "ended"; winner: number };
+
+export type Intent = { type: "quickplay" } | { type: "create" } | { type: "join"; code: string };
+
+export interface Flow {
+  state: FlowState;
+  playerId: number | null;
+  /** Last connection status; "reconnecting" shows the banner while online. */
+  status: NetStatus;
+  pingMs: number | null;
+  /** Intent waiting for `welcome` before it can be sent. */
+  pending: Intent | null;
+}
+
+export type FlowEvent =
+  | { type: "action"; action: "quickplay" | "create" | "leave" | "start" | "countdownDone" | "back" }
+  | { type: "join"; code: string }
+  | { type: "message"; msg: ServerMessage }
+  | { type: "status"; status: NetStatus }
+  | { type: "ping"; rttMs: number };
+
+export interface FlowResult {
+  flow: Flow;
+  /** Messages to send now over the open connection. */
+  send: ClientMessage[];
+  /** True when the caller should open the connection (NetClient.connect). */
+  connect: boolean;
+  /** True when the caller should close the connection (NetClient.close). */
+  close: boolean;
+}
+
+export const initialFlow = (): Flow => ({ state: { kind: "menu" }, playerId: null, status: "closed", pingMs: null, pending: null });
+
+export const showReconnectBanner = (f: Flow): boolean => f.status === "reconnecting" && f.state.kind !== "menu";
+
+const res = (flow: Flow, extra: Partial<Omit<FlowResult, "flow">> = {}): FlowResult =>
+  ({ flow, send: [], connect: false, close: false, ...extra });
+
+const toMenu = (f: Flow, error?: string): FlowResult =>
+  res({ ...f, state: error === undefined ? { kind: "menu" } : { kind: "menu", error }, pending: null, status: "closed", pingMs: null, playerId: null }, { close: true });
+
+const intentMessage = (i: Intent): ClientMessage => (i.type === "join" ? { type: "join", code: i.code } : { type: i.type });
+
+export function reduce(f: Flow, ev: FlowEvent): FlowResult {
+  const s = f.state;
+  switch (ev.type) {
+    case "ping": return res({ ...f, pingMs: ev.rttMs });
+    case "status": {
+      if (s.kind === "menu") return res(f); // stale event after leaving
+      if (ev.status === "closed") return res({ ...f, status: "closed" });
+      return res({ ...f, status: ev.status });
+    }
+    case "join": {
+      if (s.kind !== "menu") return res(f);
+      const code = ev.code.trim().toUpperCase();
+      if (code.length < 1 || code.length > 16) return res({ ...f, state: { kind: "menu", error: "bad_code" } });
+      return startConnect(f, { type: "join", code });
+    }
+    case "action": return onAction(f, ev.action);
+    case "message": return onMessage(f, ev.msg);
+  }
+}
+
+function startConnect(f: Flow, intent: Intent): FlowResult {
+  return res({ ...f, state: { kind: "connecting", intent }, pending: intent, status: "connecting", playerId: null }, { connect: true });
+}
+
+function onAction(f: Flow, a: Extract<FlowEvent, { type: "action" }>["action"]): FlowResult {
+  const s = f.state;
+  switch (a) {
+    case "quickplay": return s.kind === "menu" ? startConnect(f, { type: "quickplay" }) : res(f);
+    case "create": return s.kind === "menu" ? startConnect(f, { type: "create" }) : res(f);
+    case "leave": return s.kind === "menu" ? res(f) : toMenu(f);
+    case "back": return s.kind === "ended" ? toMenu(f) : res(f);
+    case "start":
+      // The protocol's `ready` is the host's start press (and non-hosts' ready-up).
+      return s.kind === "lobby" ? res(f, { send: [{ type: "ready" }] }) : res(f);
+    case "countdownDone": return s.kind === "countdown" ? res({ ...f, state: { kind: "playing", start: s.start } }) : res(f);
+  }
+}
+
+function onMessage(f: Flow, msg: ServerMessage): FlowResult {
+  const s = f.state;
+  if (s.kind === "menu") return res(f);
+  switch (msg.type) {
+    case "welcome": {
+      const next = { ...f, playerId: msg.id };
+      if (s.kind === "connecting" && f.pending) return res({ ...next, pending: null }, { send: [intentMessage(f.pending)] });
+      return res(next); // reconnect welcome: keep state
+    }
+    case "lobby": {
+      if (s.kind !== "connecting" && s.kind !== "lobby") return res(f);
+      const isHost = f.playerId !== null && f.playerId === msg.host;
+      return res({ ...f, state: { kind: "lobby", code: msg.code, players: msg.players, host: msg.host, isHost } });
+    }
+    case "start": return s.kind === "lobby" ? res({ ...f, state: { kind: "countdown", start: msg } }) : res(f);
+    case "end": return s.kind === "countdown" || s.kind === "playing" ? res({ ...f, state: { kind: "ended", winner: msg.winner } }) : res(f);
+    case "error": return toMenu(f, msg.code);
+    default: return res(f); // snap, events, pong handled elsewhere
+  }
+}
