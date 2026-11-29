@@ -22,7 +22,16 @@ npx vercel --prod         # production
 
 `vercel.json` already sets the install and build commands and the output folder (`apps/web/dist`).
 To make it automatic, import the GitHub repo in the Vercel dashboard: every push to `main` deploys to production,
-every other branch gets a preview URL.
+every other branch gets a preview URL. No CLI step is needed; the dashboard import is enough.
+
+Root Directory works either way:
+
+- **Repo root (default)**: the root `vercel.json` is used, output `apps/web/dist`.
+- **`apps/web`**: `apps/web/vercel.json` is used. It runs install and build from the repo root and uses output `dist`.
+
+If a deploy fails with `No Output Directory named dist found`, check Project Settings > Build and Output Settings:
+turn off any Output Directory override, or set it to match the Root Directory above. Also confirm the build
+command ran `pnpm build` (not `vite build` alone), since the `index.html` is produced by the full web build.
 
 ## Pointing the web client at the game server (after O4 and O8)
 
