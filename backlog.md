@@ -39,7 +39,7 @@ must pass, every guard has a test, no real network in tests (loopback 127.0.0.1 
 - [x] O5 Quick play queue (after: O3)
   Pure `Matchmaker`: players wait in a queue; when 4 are waiting, or the oldest has waited 8 s with 2+ waiting,
   a room is formed and bots fill to 4. Test the timing with a fake clock, including a player leaving the queue.
-- [ ] O6 Client net layer (after: O1)
+- [x] O6 Client net layer (after: O1)
   `apps/web/src/net.ts` with the transport behind an interface (so tests use a fake): connect, send inputs with
   a sequence number, reconnect with backoff (0.5 s doubling to 8 s) keeping the same token, measure ping.
   Pure `SnapshotBuffer` that interpolates remote warlocks and missiles 100 ms behind the newest snapshot, and
