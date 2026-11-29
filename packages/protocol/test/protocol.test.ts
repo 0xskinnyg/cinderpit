@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decode, encode, MAX_MESSAGE_BYTES, type Message } from "../src/index";
+import { BET_PRESET_LAMPORTS, BET_PRESETS_SOL, decode, encode, MAX_MESSAGE_BYTES, type Message } from "../src/index";
 
 const players = [{ id: 1, name: "a" }, { id: 2, name: "b", bot: true }];
 const samples: Message[] = [
@@ -12,6 +12,8 @@ const samples: Message[] = [
   { type: "input", seq: 3 },
   { type: "input", seq: 4, move: { x: 1, y: -1 }, cast: { spell: "fireball", x: 5, y: 6 } },
   { type: "ping", t: 12.5 },
+  { type: "bet", amountLamports: "500000000" },
+  { type: "bets", entries: [{ playerId: 1, color: 0, amountLamports: "500000000", shareBps: 10000 }], poolLamports: "500000000" },
   { type: "welcome", id: 7, token: "tok" },
   { type: "lobby", code: "ABCD", players, host: 1 },
   { type: "start", seed: 42, cfg: { dt: 0.05, maxHp: 100 }, players },
@@ -123,5 +125,29 @@ describe("protocol codec", () => {
     expect(decode('{"type":"authProve","pubkey":"11111111111111111111111111111112","signature":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}').ok).toBe(false);
     const huge = JSON.stringify({ type: "authProve", pubkey: "11111111111111111111111111111112", signature: "A".repeat(5000) });
     expect(decode(huge)).toMatchObject({ ok: false, error: { code: "too_large" } });
+  });
+});
+
+describe("bet messages", () => {
+  const bet = (a: unknown) => decode(JSON.stringify({ type: "bet", amountLamports: a })).ok;
+  it("accepts every preset", () => {
+    for (const v of BET_PRESET_LAMPORTS) expect(bet(v)).toBe(true);
+    expect(BET_PRESET_LAMPORTS.length).toBe(BET_PRESETS_SOL.length);
+  });
+  it("rejects non-preset, negative, non-numeric and non-string amounts", () => {
+    for (const v of ["123", "-100000000", "abc", "1e9", "0.5", "", 500000000, null]) expect(bet(v)).toBe(false);
+  });
+  it("rejects malformed bets broadcasts", () => {
+    const e = { playerId: 1, color: 0, amountLamports: "1", shareBps: 10000 };
+    const t = (m: unknown) => decode(JSON.stringify(m)).ok;
+    expect(t({ type: "bets", entries: [e], poolLamports: "1" })).toBe(true);
+    expect(t({ type: "bets", entries: [{ ...e, amountLamports: "-1" }], poolLamports: "1" })).toBe(false);
+    expect(t({ type: "bets", entries: [{ ...e, shareBps: 10001 }], poolLamports: "1" })).toBe(false);
+    expect(t({ type: "bets", entries: [e], poolLamports: "x" })).toBe(false);
+  });
+  it("enforces the 4 KB limit on bets", () => {
+    const r = decode(JSON.stringify({ type: "bet", amountLamports: "100000000", pad: "x".repeat(MAX_MESSAGE_BYTES) }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.code).toBe("too_large");
   });
 });

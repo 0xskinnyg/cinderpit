@@ -31,12 +31,20 @@ export const GameEventSchema = z.discriminatedUnion("type", [
 export const Base58Pubkey = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, "invalid pubkey");
 export const Base64Signature = z.string().regex(/^[A-Za-z0-9+/]{86}==$/, "invalid signature");
 
+/** Bet presets in SOL, and in lamports as decimal strings (bigint is not JSON). */
+export const BET_PRESETS_SOL = ["0.1", "0.5", "1", "5", "10", "25"] as const;
+export const BET_PRESET_LAMPORTS = ["100000000", "500000000", "1000000000", "5000000000", "10000000000", "25000000000"] as const;
+const presetLamports = z.string().refine((v) => (BET_PRESET_LAMPORTS as readonly string[]).includes(v), "not a bet preset");
+const lamportsStr = z.string().regex(/^(0|[1-9][0-9]{0,18})$/, "invalid lamports");
+export const BetEntry = z.object({ playerId: int, color: int, amountLamports: lamportsStr, shareBps: int.min(0).max(10000) }).strict();
+
 export const ClientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("hello"), name: z.string().min(1).max(32), token: z.string().max(128).optional() }).strict(),
   z.object({ type: z.literal("create") }).strict(),
   z.object({ type: z.literal("join"), code: z.string().min(1).max(16) }).strict(),
   z.object({ type: z.literal("quickplay") }).strict(),
   z.object({ type: z.literal("ready") }).strict(),
+  z.object({ type: z.literal("bet"), amountLamports: presetLamports }).strict(),
   z.object({
     type: z.literal("input"), seq: int.nonnegative(),
     move: vec.optional(),
@@ -50,6 +58,7 @@ export const ClientMessage = z.discriminatedUnion("type", [
 export const ServerMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("welcome"), id: int, token: z.string().max(128) }).strict(),
   z.object({ type: z.literal("lobby"), code: z.string().max(16), players: z.array(PlayerInfo).max(16), host: int }).strict(),
+  z.object({ type: z.literal("bets"), entries: z.array(BetEntry).max(16), poolLamports: lamportsStr }).strict(),
   z.object({ type: z.literal("start"), seed: int, cfg: z.record(num), players: z.array(PlayerInfo).max(16) }).strict(),
   z.object({
     type: z.literal("snap"), tick: int, ack: int,
