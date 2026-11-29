@@ -124,7 +124,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   (Fly.io and any VPS with Caddy for TLS; environment variables; how to roll back). Structured JSON logs (one line per event:
   room created, match ended, limit hit) and `GET /metrics` with plain-text counters (rooms, players, ticks,
   dropped messages). Test the static handler's path handling, including `../` traversal attempts.
-- [ ] O12 Match records and replay (after: O3)
+- [x] O12 Match records and replay (after: O3)
   The server writes `{seed, cfg, players, inputs per tick}` for each finished match as one JSON line to a file
   chosen by `REPLAY_DIR` (optional). `packages/sim` gets `replay(record)` that re-runs the match and returns the
   final state. Test that replaying a recorded bot match gives the identical final state.
