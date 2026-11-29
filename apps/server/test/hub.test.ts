@@ -236,7 +236,7 @@ describe("Hub", () => {
     a.say({ type: "create" });
     a.say({ type: "ready" });
     let t = 0;
-    for (let i = 0; i < 30 * 60 * 10 && hub.roomCount > 0; i++) hub.advance((t += TICK_MS));
+    for (let i = 0; i < 30 * 60 * 40 && hub.roomCount > 0; i++) hub.advance((t += TICK_MS));
     expect(a.of("end")).toHaveLength(1);
     expect(hub.roomCount).toBe(0);
     a.say({ type: "create" });

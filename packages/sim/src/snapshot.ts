@@ -1,6 +1,6 @@
 import { SPELLS, type Game, type Missile, type MissileKind, type Phase, type Snapshot, type Warlock, type Zone, type ZoneKind } from "./types.js";
 
-const PHASES: Phase[] = ["countdown", "fight", "over"];
+const PHASES: Phase[] = ["countdown", "fight", "over", "shop"];
 const MISSILE_KINDS: MissileKind[] = ["fireball", "boomerang", "orb"];
 const ZONE_KINDS: ZoneKind[] = ["lightning", "meteor", "well"];
 const W_FIXED = 12;
