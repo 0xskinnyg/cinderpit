@@ -1,3 +1,4 @@
+import { emptyLevels, spellCooldown, spellDamage } from "./spellLevels.js";
 import {
   SPELLS,
   type Config, type Game, type Input, type Missile, type SpellDef, type SpellId, type Warlock, type Zone,
@@ -63,7 +64,7 @@ export function createGame(players: PlayerSpec[], cfg: Partial<Config> = {}): Ga
     g.warlocks.push({
       id: i, name: p.name, color: i % PLAYER_COLORS, bot: !!p.bot,
       x: 0, y: 0, vx: 0, vy: 0, dest: null, hp: c.maxHp, taken: 0, alive: true,
-      cd: emptyCd(), shield: 0, stun: 0, immortal: 0, lastHitBy: -1, lastHitTick: -1000,
+      cd: emptyCd(), levels: emptyLevels(), shield: 0, stun: 0, immortal: 0, lastHitBy: -1, lastHitTick: -1000,
       facing: 0, wins: 0, kills: 0, gold: START_GOLD, items: [],
     });
   });
@@ -136,11 +137,11 @@ export function castSpell(g: Game, w: Warlock, spell: SpellId, tx: number, ty: n
   const reach = Math.min(dist, def.range);
   const px = w.x + ux * reach, py = w.y + uy * reach;
   w.facing = Math.atan2(uy, ux);
-  w.cd[spell] = def.cd * g.cfg.cooldownScale * (hasItem(w, "ring") ? RING_COOLDOWN_MUL : 1);
+  w.cd[spell] = spellCooldown(spell, def.cd, w.levels[spell]) * g.cfg.cooldownScale * (hasItem(w, "ring") ? RING_COOLDOWN_MUL : 1);
   g.events.push({ type: "cast", spell, by: w.id, x: px, y: py });
   switch (spell) {
     case "fireball":
-      spawnMissile(g, { kind: "fireball", owner: w.id, x: w.x + ux * 0.7, y: w.y + uy * 0.7, vx: ux * 11, vy: uy * 11, r: 0.4, dmg: 7, life: 1.6, tx: px, ty: py });
+      spawnMissile(g, { kind: "fireball", owner: w.id, x: w.x + ux * 0.7, y: w.y + uy * 0.7, vx: ux * 11, vy: uy * 11, r: 0.4, dmg: spellDamage(spell, 7, w.levels[spell]), life: 1.6, tx: px, ty: py });
       break;
     case "lightning":
       spawnZone(g, { kind: "lightning", owner: w.id, x: px, y: py, r: 1.1, dur: 0.55 });
@@ -152,7 +153,7 @@ export function castSpell(g: Game, w: Warlock, spell: SpellId, tx: number, ty: n
       w.x += ux * reach; w.y += uy * reach; w.vx *= 0.8; w.vy *= 0.8; w.dest = null;
       break;
     case "boomerang":
-      spawnMissile(g, { kind: "boomerang", owner: w.id, x: w.x + ux * 0.7, y: w.y + uy * 0.7, vx: ux * 9, vy: uy * 9, r: 0.45, dmg: 6.6, life: 6, tx: px, ty: py });
+      spawnMissile(g, { kind: "boomerang", owner: w.id, x: w.x + ux * 0.7, y: w.y + uy * 0.7, vx: ux * 9, vy: uy * 9, r: 0.45, dmg: spellDamage(spell, 6.6, w.levels[spell]), life: 6, tx: px, ty: py });
       break;
     case "gravity":
       spawnMissile(g, { kind: "orb", owner: w.id, x: w.x + ux * 0.7, y: w.y + uy * 0.7, vx: ux * 6, vy: uy * 6, r: 0.3, dmg: 0, life: 4, tx: px, ty: py });
@@ -261,7 +262,7 @@ function stepZones(g: Game): void {
         const o = g.warlocks.find((w) => w.id === z.owner);
         const fx = bd < 0.05 && o ? best.x - o.x : best.x - z.x;
         const fy = bd < 0.05 && o ? best.y - o.y : best.y - z.y;
-        damage(g, best, z.owner, 7, fx, fy, 1.6);
+        damage(g, best, z.owner, spellDamage("lightning", 7, o?.levels.lightning), fx, fy, 1.6);
       }
       // detonate fireballs caught in the strike
       const rest: Missile[] = [];
@@ -271,7 +272,8 @@ function stepZones(g: Game): void {
       }
       g.missiles = rest;
     } else if (z.kind === "meteor") {
-      blast(g, z.x, z.y, z.r, z.owner, (d) => 6 + 5 * Math.max(0, 1 - d / z.r), 1.2);
+      const lv = g.warlocks.find((w) => w.id === z.owner)?.levels.meteor;
+      blast(g, z.x, z.y, z.r, z.owner, (d) => spellDamage("meteor", 6 + 5 * Math.max(0, 1 - d / z.r), lv), 1.2);
     }
   }
   g.zones = keep;
