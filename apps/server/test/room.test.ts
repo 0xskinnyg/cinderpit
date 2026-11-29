@@ -253,4 +253,32 @@ describe("Room betting lobby", () => {
     expect(col.get(3)).toBe(before.get(3));
     expect(col.get(4)).toBe(before.get(1));
   });
+
+  it("uses the lobby and bet colour in start.players", () => {
+    const r = new Room({ seed: 1 });
+    r.join(1, "a"); r.join(2, "b"); r.join(3, "c");
+    for (const id of [1, 2, 3]) r.bet(id, "1000000000");
+    r.leave(1);
+    const msgs = r.drain();
+    const betsFor = (id: number) => {
+      const l = msgs.get(id)!.filter((m) => m.type === "bets");
+      const m = l[l.length - 1];
+      if (!m || m.type !== "bets") throw new Error("no bets");
+      return m;
+    };
+    const colors = new Map(betsFor(3).entries.map((e) => [e.playerId, e.color]));
+    r.start(2);
+    const start = r.drain().get(3)!.find((m) => m.type === "start");
+    if (!start || start.type !== "start") throw new Error("no start");
+    expect(start.players.length).toBe(4);
+    for (const [pid, color] of colors) {
+      const name = pid === 2 ? "b" : "c";
+      const p = start.players.find((x) => x.name === name)!;
+      expect(p.color).toBe(color);
+      expect(p.id).toBe(color); // warlock id, not player id
+      expect(p.bot).toBeUndefined();
+    }
+    expect(start.players.filter((p) => p.bot).length).toBe(2);
+    expect(new Set(start.players.map((p) => p.color)).size).toBe(4);
+  });
 });

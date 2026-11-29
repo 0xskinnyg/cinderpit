@@ -150,14 +150,17 @@ export class Room {
       this.send(playerId, { type: "error", code: "not_host", message: "only the host can start" });
       return false;
     }
-    const specs: PlayerSpec[] = this.members.map((m) => ({ name: m.name }));
-    const botCount = Math.max(0, this.seats - specs.length);
-    for (let b = 0; b < botCount; b++) specs.push({ name: `Bot ${b + 1}`, bot: true });
+    // Seat each member at the warlock index equal to their lobby colour (the sim colours by index), bots in the gaps.
+    const seatCount = Math.max(this.seats, ...this.members.map((m) => m.color + 1));
+    const seatOf: (Member | null)[] = Array.from({ length: seatCount }, () => null);
+    for (const m of this.members) seatOf[m.color] = m;
+    let botNo = 0;
+    const specs: PlayerSpec[] = seatOf.map((m) => (m ? { name: m.name } : { name: `Bot ${++botNo}`, bot: true }));
     const g = createGame(specs, { seed: this.seed });
     this.game = g;
     this.recorder = new MatchRecorder(this.seed, specs);
-    this.members.forEach((m, i) => { m.warlock = i; });
-    for (let i = this.members.length; i < g.warlocks.length; i++) this.brains.set(i, createBrain(this.seed, i));
+    for (const m of this.members) m.warlock = m.color;
+    seatOf.forEach((m, i) => { if (!m) this.brains.set(i, createBrain(this.seed, i)); });
     const players: PlayerInfo[] = g.warlocks.map((w) => {
       const m = this.members.find((x) => x.warlock === w.id);
       return m ? { id: w.id, name: w.name, color: w.color } : { id: w.id, name: w.name, color: w.color, bot: true };
