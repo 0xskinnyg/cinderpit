@@ -48,7 +48,7 @@ must pass, every guard has a test, no real network in tests (loopback 127.0.0.1 
   The client predicts its own movement and blink using the shared sim step, keeps unacknowledged inputs by `seq`,
   and on each snapshot rewinds to the server state and replays them. Pure module, tested: no drift when the
   server agrees, a smooth correction (over 100 ms) when it disagrees by under 1 tile, a snap when by more.
-- [ ] O8 Online menu and match flow in the web client (after: O6, O4)
+- [x] O8 Online menu and match flow in the web client (after: O6, O4)
   Menu gets Play Online: Quick Play, Create Room (shows the code), Join by code, name entry stored in
   localStorage. Lobby screen lists players, host presses Start, everyone sees the countdown. HUD shows ping and
   a "reconnecting" banner. Server URL comes from `VITE_SERVER_URL`, defaulting to the page's own host with
