@@ -93,7 +93,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   Create Wagered Room with a stake (limits from env, default 0.01 to 1 SOL on devnet), join, deposit, start only
   when all seats are paid. A dropped paid player is replaced by a bot and the pot still goes to the winner of the
   match. Test the state machine with the fake Settler and a fake clock.
-- [ ] C8 Web wallet (after: C4, O8)
+- [x] C8 Web wallet (after: C4, O8)
   Wallet Standard adapter, a built-in dev wallet (keypair in localStorage, devnet only, with an Airdrop button),
   `VITE_SOLANA_CLUSTER` defaulting to `localnet`. Menu: Wagered Room with stake, deposit status, explorer link.
   The dev wallet refuses to exist on any cluster other than localnet, devnet or testnet. Test the pure parts.
