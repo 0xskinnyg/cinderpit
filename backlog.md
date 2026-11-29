@@ -36,7 +36,7 @@ must pass, every guard has a test, no real network in tests (loopback 127.0.0.1 
   and closing cleanly. Keep sockets out of `Room`: write a small `Hub` that maps sockets to Room calls.
   Test the Hub with fake sockets; add one loopback test that starts the server on port 0 and plays a full
   2-player bot-assisted round with real `ws` clients.
-- [ ] O5 Quick play queue (after: O3)
+- [x] O5 Quick play queue (after: O3)
   Pure `Matchmaker`: players wait in a queue; when 4 are waiting, or the oldest has waited 8 s with 2+ waiting,
   a room is formed and bots fill to 4. Test the timing with a fake clock, including a player leaving the queue.
 - [ ] O6 Client net layer (after: O1)
