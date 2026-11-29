@@ -177,10 +177,6 @@ export class Hub {
 
   private onMessage(s: Session, text: string): void {
     if (!this.sessions.has(s.id)) return;
-    if (byteLength(text) > this.limits.maxMsgBytes) {
-      this.fail(s, "too_large", "message exceeds the size limit");
-      return;
-    }
     const verdict = s.rate.check(this.lastNow);
     if (verdict === "close") {
       this.fail(s, "rate_limited", "too many messages");
@@ -189,6 +185,10 @@ export class Hub {
       return;
     }
     if (verdict === "drop") return;
+    if (byteLength(text) > this.limits.maxMsgBytes) {
+      this.fail(s, "too_large", "message exceeds the size limit");
+      return;
+    }
     if (s.room) this.activity.set(s.room, this.lastNow);
     const d = decode(text);
     if (!d.ok) {

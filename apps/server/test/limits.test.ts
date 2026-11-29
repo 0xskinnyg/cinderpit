@@ -87,6 +87,24 @@ describe("Hub abuse limits", () => {
     expect(a.closed).toBeNull();
   });
 
+  it("counts oversize messages toward the rate limit and closes on the 3rd violation", () => {
+    const { hub, client } = setup({ maxMsgsPerSec: 2, maxMsgBytes: 50 });
+    hub.advance(0);
+    const a = client();
+    const big = "x".repeat(100);
+    a.say(big); // 1: within the rate, rejected as too large
+    a.say(big); // 2: same
+    expect(a.errors()).toEqual(["too_large", "too_large"]);
+    a.say(big); // violation 1: dropped silently
+    a.say(big); // violation 2: dropped silently
+    expect(a.errors()).toEqual(["too_large", "too_large"]);
+    expect(a.closed).toBeNull();
+    a.say(big); // violation 3: closed
+    expect(a.closed?.code).toBe(1008);
+    expect(a.errors()).toEqual(["too_large", "too_large", "rate_limited"]);
+    expect(hub.playerCount).toBe(0);
+  });
+
   it("refuses the 11th connection from one IP and frees the slot on close", () => {
     const { hub, client } = setup();
     const socks = Array.from({ length: 10 }, () => client({ ip: "1.2.3.4" }));
