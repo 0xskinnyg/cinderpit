@@ -9,6 +9,10 @@ must pass, every guard has a test, no real network in tests (loopback 127.0.0.1 
 
 ## Priority now: online PvP in production (SPEC section 7)
 
+- [ ] ASK-3 Pre-game betting lobby with FAKE bets (MVP, no Solana yet). It needs the real WebSocket server, so finish O4 first. Before a match starts each player bets from presets 0.1, 0.5, 1, 5, 10, 25 SOL (fake balance). Everyone sees every bet live: player color, amount and share of the pool in %. Add the messages to packages/protocol and the state to the server Room, with tests. Payouts come from the payout-math task.
+- [ ] ASK-4 Lobby screen in apps/web, split in two halves. LEFT: character setup, mainly skin selection with a preview. RIGHT: jackpot roulette, a wheel with one colored slice per player sized by their share, each player's color, bet and %, the total pool, preset buttons 0.1 0.5 1 5 10 25 and a Confirm step (fake wallet confirm now, real Solana wallet later). Keep the game's ASCII/braille style. The owner will attach visual references.
+- [ ] ASK-5 Payout math, pure, in bigint lamports: the pool is the sum of all bets placed before the start. Platform fee 5% and revenue share 2% come off the pool. The reward is relative to what the player bet. Write the exact formula in docs/ECONOMY.md, test that payouts plus fees always equal the pool, and note in your report that SPEC 7.4 caps the fee at 500 bps, so the owner must update it. Works with fake bets now and the Solana pool later.
+- [ ] ASK-6 Agent play: a player can play the game themself OR let their agent play for them. In wagered matches the agent still bets from, and pays the Solana fees with, the player's wallet. Start with apps/agent, a CLI that joins a room over the same protocol as the browser with the player's identity and plays with the sim's bot brain, so an LLM brain can come later. Test it against a loopback server.
 - [x] ASK-2 Error: [STATIC_BUILD_NO_OUT_DIR] No Output Directory named dist found after the Build completed. Configure the Output Directory in your Project Settings. Alternatively, configure vercel.json#outputDirectory.
 - [ ] ASK-1 Im deploying Cinderpit to vercel as we speak, so no need to configure from the CLI or wait for human action.
 - [x] O1 `packages/protocol`: the wire messages
@@ -31,8 +35,7 @@ must pass, every guard has a test, no real network in tests (loopback 127.0.0.1 
   sockets inside). Validate every input: finite numbers, move target within 40 tiles of the arena centre, one
   cast per tick, unknown spell ignored. Test with a fake clock and fake players: determinism for the same
   inputs, catch-up cap, invalid input is dropped and counted, bots take over a leaving player.
-- [!] O4 WebSocket server (after: O3)
-  Roboto: it was not approved after 3 rounds. Last feedback: 1. In `enter`, remove the empty-room cleanup on failed join and the `?? "player"` fallback. Use `c.name!` with a comment, or make the `enter` signature take the name. 2. For `flush`'s `if (c)`: if it can really be reached (the leaving player in `leaveRoom`), add a test that hits it. If not, remove it. 3. For `send`'s `e.ok`: encode failure should not be swallowed. Either add a test with a message that fails to encode, or throw. 4. Re-run `pnpm typecheck && pnpm test && pnpm build`, then commit separately with a conventional message and no Co-Authored-By line. (branch roboto/o4-websocket-server-11291514)
+- [ ] O4 WebSocket server (after: O3)
   `apps/server/src/main.ts`: Node `ws` server. `PORT`, `MAX_ROOMS`, `ALLOWED_ORIGINS` come from the environment
   (parse and validate with zod, fail fast with a clear message). Room codes are 5 letters from an alphabet
   without lookalikes. `GET /healthz` returns 200 `{ok:true, rooms, players}`. Handle SIGTERM by telling clients
