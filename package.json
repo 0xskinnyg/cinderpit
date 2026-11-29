@@ -3,14 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -p packages/sim && tsc -p packages/protocol && tsc -p packages/chain && tsc -p packages/render && tsc -p apps/web && tsc -p apps/server",
+    "typecheck": "tsc -p packages/sim && tsc -p packages/protocol && tsc -p packages/chain && tsc -p packages/render && tsc -p apps/web && tsc -p apps/server && tsc -p apps/chain",
     "test": "vitest run",
     "dev": "pnpm --filter @cinderpit/web dev",
-    "build": "pnpm --filter @cinderpit/web build"
+    "build": "pnpm --filter @cinderpit/web build",
+    "e2e:local": "vite-node apps/chain/scripts/e2e-local.ts"
   },
   "devDependencies": {
     "typescript": "5.9.3",
-    "vitest": "3.2.4",
-    "vite": "7.1.12"
+    "vite": "7.1.12",
+    "vite-node": "3.2.4",
+    "vitest": "3.2.4"
   }
 }

@@ -14,9 +14,25 @@ importers:
       vite:
         specifier: 7.1.12
         version: 7.1.12(@types/node@26.6.11)
+      vite-node:
+        specifier: 3.2.4
+        version: 3.2.4(@types/node@26.6.11)
       vitest:
         specifier: 3.2.4
         version: 3.2.4(@types/node@26.6.11)
+
+  apps/chain:
+    dependencies:
+      '@cinderpit/chain':
+        specifier: workspace:*
+        version: link:../../packages/chain
+      '@solana/web3.js':
+        specifier: ^1.98.0
+        version: 1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
 
   apps/server:
     dependencies:
@@ -1270,7 +1286,7 @@ snapshots:
 
   ieee754@1.2.1: {}
 
-  isomorphic-ws@4.0.1(ws@7.5.14(bufferutil@4.2.0)(utf-8-validate@6.1.0)):
+  isomorphic-ws@4.0.1(ws@7.5.14(bufferutil@4.2.0)):
     dependencies:
       ws: 7.5.14(bufferutil@4.2.0)(utf-8-validate@6.1.0)
 
@@ -1283,7 +1299,7 @@ snapshots:
       delay: 5.0.0
       es6-promisify: 5.0.0
       eyes: 0.1.8
-      isomorphic-ws: 4.0.1(ws@7.5.14(bufferutil@4.2.0)(utf-8-validate@6.1.0))
+      isomorphic-ws: 4.0.1(ws@7.5.14(bufferutil@4.2.0))
       json-stringify-safe: 5.0.1
       stream-json: 1.9.1
       uuid: 8.3.2
