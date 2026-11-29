@@ -58,7 +58,7 @@ must pass, every guard has a test, no real network in tests (loopback 127.0.0.1 
 Use only a local validator, devnet or testnet and airdropped test SOL. Never mainnet. Never commit a keypair.
 Learn Solana from official docs as you go and write what you learn into `docs/SOLANA.md`. Tests never touch a network.
 
-- [ ] C1 `packages/chain`: pure TypeScript core
+- [x] C1 `packages/chain`: pure TypeScript core
   New workspace package `@cinderpit/chain` (no I/O, `@solana/web3.js` 1.x types only). Cluster allowlist
   `parseCluster(text)` accepting only `localnet`, `devnet`, `testnet` (mainnet-beta and anything else is a typed
   error). `potAndFee(stake, players, feeBps)` in `bigint`, fee capped at 500 bps, `pot = payout + fee` always.
