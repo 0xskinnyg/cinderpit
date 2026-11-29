@@ -281,4 +281,95 @@ describe("Room betting lobby", () => {
     expect(start.players.filter((p) => p.bot).length).toBe(2);
     expect(new Set(start.players.map((p) => p.color)).size).toBe(4);
   });
+
+  describe("disconnects", () => {
+    const started = (grace?: number) => {
+      const r = new Room({ seed: 3, ...(grace !== undefined ? { reconnectGraceMs: grace } : {}) });
+      r.join(1, "a"); r.join(2, "b"); r.start(1);
+      r.advance(0);
+      return r;
+    };
+    const posOf = (r: Room, w: number) => { const x = r.game!.warlocks[w]!; return [x.x, x.y]; };
+
+    it("a bot plays the away warlock and the player gets no snapshots", () => {
+      const r = started();
+      const w = 1; // player 2 sits at colour 1
+      r.disconnect(2, 0);
+      expect(r.isAway(2)).toBe(true);
+      const before = posOf(r, w);
+      let t = 0;
+      let toAway = 0;
+      for (let i = 0; i < 600; i++) { t += TICK_MS; toAway += (r.advance(t).get(2) ?? []).length; }
+      expect(toAway).toBe(0);
+      expect(posOf(r, w)).not.toEqual(before);
+    });
+
+    it("queued input from an away player is ignored", () => {
+      const r = started();
+      r.disconnect(2, 0);
+      r.queueInput(2, 9, { move: { x: 1, y: 1 } });
+      r.reconnect(2, 1000);
+      const snap = r.drain().get(2)!.find((m) => m.type === "snap");
+      expect(snap && snap.type === "snap" && snap.ack).toBe(9);
+    });
+
+    it("reconnecting at 29 s regains control and queues a fresh snapshot", () => {
+      const r = started();
+      r.disconnect(2, 1000);
+      r.advance(1000 + TICK_MS);
+      r.drain();
+      expect(r.reconnect(2, 30_000)).toBe(true);
+      expect(r.isAway(2)).toBe(false);
+      const msgs = r.drain().get(2)!;
+      expect(msgs.map((m) => m.type)).toEqual(["snap"]);
+      // Control is back: ticks reach the player again and the brain is gone.
+      r.advance(31_000);
+      expect((r.advance(31_000 + TICK_MS).get(2) ?? []).some((m) => m.type === "snap")).toBe(true);
+    });
+
+    it("reconnecting at 31 s is refused and the seat stays a bot", () => {
+      const r = started();
+      r.disconnect(2, 0);
+      expect(r.reconnect(2, 31_000)).toBe(false);
+      expect(r.playerIds).toEqual([1]);
+      expect(r.reconnect(2, 31_001)).toBe(false);
+      const before = posOf(r, 1);
+      let t = 0;
+      for (let i = 0; i < 600; i++) { t += TICK_MS; r.advance(t); }
+      expect(posOf(r, 1)).not.toEqual(before);
+    });
+
+    it("advance expires the seat after the grace period", () => {
+      const r = started(5000);
+      r.disconnect(2, 0);
+      r.advance(4999);
+      expect(r.playerIds).toEqual([1, 2]);
+      r.advance(5000);
+      expect(r.playerIds).toEqual([1]);
+      expect(r.reconnect(2, 5001)).toBe(false);
+    });
+
+    it("a second disconnect does not restart the timer", () => {
+      const r = started(5000);
+      r.disconnect(2, 0);
+      r.disconnect(2, 4000);
+      r.advance(5000);
+      expect(r.playerIds).toEqual([1]);
+    });
+
+    it("reconnect needs an away seat, and unknown players cannot take one", () => {
+      const r = started();
+      expect(r.reconnect(1, 10)).toBe(false);
+      r.disconnect(2, 0);
+      expect(r.reconnect(99, 10)).toBe(false);
+      r.disconnect(99, 0);
+    });
+
+    it("a disconnect before start frees the seat", () => {
+      const r = new Room({ seed: 1 });
+      r.join(1, "a"); r.join(2, "b");
+      r.disconnect(2, 0);
+      expect(r.playerIds).toEqual([1]);
+    });
+  });
 });

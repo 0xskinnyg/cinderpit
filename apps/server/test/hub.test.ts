@@ -256,4 +256,76 @@ describe("Hub", () => {
     expect(hub.playerCount).toBe(0);
     expect(hub.roomCount).toBe(0);
   });
+
+  describe("reconnect", () => {
+    const match = () => {
+      const { hub, client } = setup();
+      const a = client("ann");
+      const b = client("bob");
+      a.say({ type: "create" });
+      b.say({ type: "join", code: a.of("lobby")[0]!.code });
+      a.say({ type: "ready" });
+      hub.advance(0);
+      return { hub, client, a, b, token: b.of("welcome")[0]!.token, bid: b.of("welcome")[0]!.id };
+    };
+    const back = (client: (n?: string) => FakeSocket, token: string): FakeSocket => {
+      const s = client();
+      s.say({ type: "hello", name: "bob", token });
+      return s;
+    };
+
+    it("same token rebinds into the seat: welcome, then a fresh snap, then play continues", () => {
+      const { hub, client, b, token, bid } = match();
+      b.conn.close();
+      hub.advance(10_000);
+      const b2 = back(client, token);
+      expect(b2.sent.map((m) => m.type).slice(0, 2)).toEqual(["welcome", "snap"]);
+      expect(b2.of("welcome")[0]).toMatchObject({ id: bid, token });
+      const n = b2.sent.length;
+      hub.advance(10_000 + TICK_MS * 3);
+      expect(b2.sent.length).toBeGreaterThan(n);
+      expect(hub.playerCount).toBe(2);
+    });
+
+    it("a token whose 30 s ran out is a new session and the seat stays a bot", () => {
+      const { hub, client, b, token } = match();
+      b.conn.close();
+      hub.advance(31_000);
+      const b2 = back(client, token);
+      expect(b2.of("welcome")[0]!.id).not.toBe(b.of("welcome")[0]!.id);
+      expect(b2.of("snap")).toHaveLength(0);
+      hub.advance(31_000 + TICK_MS * 3);
+      expect(b2.of("snap")).toHaveLength(0);
+    });
+
+    it("a wrong token cannot take the seat", () => {
+      const { hub, client, b } = match();
+      b.conn.close();
+      const x = back(client, "nottherealtoken");
+      expect(x.of("welcome")[0]!.id).not.toBe(b.of("welcome")[0]!.id);
+      hub.advance(TICK_MS * 3);
+      expect(x.of("snap")).toHaveLength(0);
+    });
+
+    it("a reconnect while the old socket is open replaces it", () => {
+      const { hub, client, b, token, bid } = match();
+      const b2 = back(client, token);
+      expect(b.closed?.code).toBe(4000);
+      expect(b2.of("welcome")[0]!.id).toBe(bid);
+      b.conn.close(); // late close of the replaced socket must not drop the new one
+      const n = b2.sent.length;
+      hub.advance(TICK_MS * 3);
+      expect(b2.sent.length).toBeGreaterThan(n);
+    });
+
+    it("a double close does not restart the timer", () => {
+      const { hub, client, b, token } = match();
+      b.conn.close();
+      hub.advance(20_000);
+      b.conn.close();
+      hub.advance(30_000);
+      const b2 = back(client, token);
+      expect(b2.of("snap")).toHaveLength(0);
+    });
+  });
 });
