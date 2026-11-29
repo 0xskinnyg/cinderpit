@@ -1,0 +1,19 @@
+use anchor_lang::prelude::*;
+
+#[error_code]
+pub enum CinderpitError {
+    #[msg("fee_bps exceeds the 500 basis point cap")]
+    FeeTooHigh,
+    #[msg("stake must be greater than zero")]
+    ZeroStake,
+    #[msg("max_players must be between 2 and 6")]
+    InvalidPlayerCount,
+    #[msg("match is not open")]
+    NotOpen,
+    #[msg("match is full")]
+    MatchFull,
+    #[msg("player already joined")]
+    AlreadyJoined,
+    #[msg("arithmetic overflow")]
+    Overflow,
+}

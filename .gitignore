@@ -2,3 +2,5 @@ node_modules
 dist
 *.tsbuildinfo
 *.bundle
+apps/chain/target
+*-keypair.json
