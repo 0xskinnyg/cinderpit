@@ -31,7 +31,7 @@ must pass, every guard has a test, no real network in tests (loopback 127.0.0.1 
   sockets inside). Validate every input: finite numbers, move target within 40 tiles of the arena centre, one
   cast per tick, unknown spell ignored. Test with a fake clock and fake players: determinism for the same
   inputs, catch-up cap, invalid input is dropped and counted, bots take over a leaving player.
-- [x] O4 WebSocket server (after: O3)
+- [ ] O4 WebSocket server (after: O3)
   `apps/server/src/main.ts`: Node `ws` server. `PORT`, `MAX_ROOMS`, `ALLOWED_ORIGINS` come from the environment
   (parse and validate with zod, fail fast with a clear message). Room codes are 5 letters from an alphabet
   without lookalikes. `GET /healthz` returns 200 `{ok:true, rooms, players}`. Handle SIGTERM by telling clients
@@ -103,16 +103,14 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   `apps/chain/scripts/e2e-local.ts`: starts `solana-test-validator`, deploys the program, airdrops three
   wallets, runs a 2-player wagered match against the loopback server with bot-driven clients, and checks the
   winner's balance rose by pot minus fee. Not part of `pnpm test`. Document the command in `docs/SOLANA.md`.
-- [!] C10 Devnet runbook and first devnet match (after: C9)
-  Roboto: it was not approved after 3 rounds. Last feedback: Nothing changed: the branch has no commits. Make the change and commit it. (branch roboto/c10-devnet-runbook-and-first-devnet-match-11290136)
+- [ ] C10 Devnet runbook and first devnet match (after: C9)
   A `scripts/devnet.ts` that deploys to devnet with the person's CLI keypair, funds the authority by airdrop (with
   retry and rate-limit messages), and prints the program id. Add the devnet steps and the verified program id to
   `docs/SOLANA.md`. If the airdrop is rate limited, say what to try (the faucet site, waiting) instead of failing.
 
 ## Online hardening and deploy (SPEC section 7.2 and 7.3)
 
-- [!] O9 Reconnect and disconnects (after: O4, O6)
-  Roboto: the reviewer blocked it: - I ran the checks myself: `pnpm typecheck`, `pnpm test` (310 tests) and `pnpm build` all pass. - The plan assumes O4 delivered a `Hub` in `apps/server/src/hub.ts`. `apps/server/src` has no `hub.ts`, no WebSocket code and no `hello` handling (`grep` for "WebSocket|hello" finds nothing). `backlog.md:32` marks O4 as done anyway. - This contradicts the plan's premise and the backlog. Because of it, the task's core behaviour is not delivered in the running system. That behaviour is that a dropped socket keeps the seat, and the same token reconnects into it and gets a fresh snapshot. The plan's steps 4–5 and `hub.test.ts` were not built. - The plan said to build a token-to-seat map inside `Hub` if one was missing. It did not cover the case where `Hub` itself is missing, so the executor was right to stop rather than invent a whole server. - `apps/server/src/room.ts:76` still sends `welcome` with `token: ""`. The reconnect token is never issued to a client, so the Room-level `reconnect` can't be used end to end yet. - The `Room` code itself looks correct, and I found no bug in it: - `disconnect` and `reconnect` follow the spec. - Expiry runs in both `advance` and `reconnect`. - Reconnecting at exactly 30 s is rejected. - A second disconnect keeps the first time. - A wrong or empty token is refused. - A bot keeps the warlock after expiry. - The tests use a fake clock and cover the listed cases. - Minor: `expireAway` (`room.ts:~120`) removes the member without reassigning `hostId`. This only matters after start, so it is harmless for now. - Minor: after start, `leave` still gives no bot takeover. This is pre-existing and unchanged. The plan said "bots take over a leaving player" from O3 must stay correct, so a human should confirm that claim. - The executor correctly left out the Co-Authored-By trailer, per CLAUDE.md. (branch roboto/o9-reconnect-and-disconnects-11291501)
+- [ ] O9 Reconnect and disconnects (after: O4, O6)
   A dropped player keeps the seat for 30 s (same token reconnects into it, receiving a fresh snapshot); while
   away a bot controls the warlock. After 30 s the seat is permanently bot-controlled. Test with a fake clock.
 - [ ] O10 Abuse protection (after: O4)
