@@ -18,7 +18,16 @@ export interface HubConnection {
   close(): void;
 }
 
+/** Things worth logging or counting. The Hub only reports; main.ts decides what to do. */
+export type HubEvent =
+  | { type: "room_created"; code: string }
+  | { type: "match_ended"; code: string }
+  | { type: "limit_hit"; limit: "origin" | "ip" | "rate" | "rate_close" | "too_large" | "idle_lobby" | "empty_room" }
+  | { type: "message_dropped"; reason: "rate" | "too_large" };
+
 export interface HubOptions {
+  /** Called for each HubEvent. */
+  onEvent?: (e: HubEvent) => void;
   maxRooms: number;
   /** Float in [0, 1), like Math.random. Used for room codes, seeds and tokens. */
   rand: () => number;
@@ -76,17 +85,21 @@ export class Hub {
     this.ips = new IpCounter(this.limits.maxConnPerIp);
   }
 
+  private emit(e: HubEvent): void { this.opts.onEvent?.(e); }
+
   get roomCount(): number { return this.rooms.size; }
   get playerCount(): number { return this.sessions.size; }
 
   /** A refused connection (bad origin, too many from one IP) is closed and gets inert handlers. */
   connect(socket: HubSocket, info: ConnectInfo = {}): HubConnection {
     if (!originAllowed(this.limits.allowedOrigins, info.origin)) {
+      this.emit({ type: "limit_hit", limit: "origin" });
       socket.close(1008, "origin not allowed");
       return { message: () => {}, close: () => {} };
     }
     const ip = info.ip ?? null;
     if (ip !== null && !this.ips.acquire(ip)) {
+      this.emit({ type: "limit_hit", limit: "ip" });
       socket.close(1008, "too many connections from this address");
       return { message: () => {}, close: () => {} };
     }
@@ -105,26 +118,33 @@ export class Hub {
     for (const g of this.matchmaker.poll(nowMs)) this.openQuickplayRoom(g.playerIds);
     for (const [code, room] of this.rooms) {
       this.deliver(room.advance(nowMs));
-      if (room.record !== null || (room.started && room.playerIds.length === 0)) this.dropRoom(code, room);
+      if (room.record !== null) {
+        this.emit({ type: "match_ended", code });
+        this.dropRoom(code, room);
+      } else if (room.started && room.playerIds.length === 0) this.dropRoom(code, room);
       else if (this.expired(room, nowMs)) this.closeRoom(code, room);
     }
   }
 
   /** Idle lobby (no activity for idleLobbyMs) or a room with no humans connected for emptyRoomMs. */
   private expired(room: Room, nowMs: number): boolean {
+    const hit = (limit: "idle_lobby" | "empty_room"): true => {
+      this.emit({ type: "limit_hit", limit });
+      return true;
+    };
     let humans = 0;
     for (const s of this.sessions.values()) if (s.room === room) humans++;
     if (humans === 0) {
       const since = this.emptySince.get(room) ?? nowMs;
       this.emptySince.set(room, since);
-      if (idleExpired(since, nowMs, this.limits.emptyRoomMs)) return true;
+      if (idleExpired(since, nowMs, this.limits.emptyRoomMs)) return hit("empty_room");
     } else {
       this.emptySince.delete(room);
     }
     if (!room.started) {
       const last = this.activity.get(room) ?? nowMs;
       this.activity.set(room, last);
-      if (idleExpired(last, nowMs, this.limits.idleLobbyMs)) return true;
+      if (idleExpired(last, nowMs, this.limits.idleLobbyMs)) return hit("idle_lobby");
     }
     return false;
   }
@@ -178,14 +198,21 @@ export class Hub {
   private onMessage(s: Session, text: string): void {
     if (!this.sessions.has(s.id)) return;
     const verdict = s.rate.check(this.lastNow);
+    if (verdict !== "ok") this.emit({ type: "message_dropped", reason: "rate" });
     if (verdict === "close") {
+      this.emit({ type: "limit_hit", limit: "rate_close" });
       this.fail(s, "rate_limited", "too many messages");
       s.socket.close(1008, "rate limit exceeded");
       this.onClose(s);
       return;
     }
-    if (verdict === "drop") return;
+    if (verdict === "drop") {
+      this.emit({ type: "limit_hit", limit: "rate" });
+      return;
+    }
     if (byteLength(text) > this.limits.maxMsgBytes) {
+      this.emit({ type: "limit_hit", limit: "too_large" });
+      this.emit({ type: "message_dropped", reason: "too_large" });
       this.fail(s, "too_large", "message exceeds the size limit");
       return;
     }
@@ -297,6 +324,7 @@ export class Hub {
       if (this.rooms.has(code)) continue;
       const room = new Room({ seed: Math.floor(this.opts.rand() * 0x7fffffff), code });
       this.rooms.set(code, room);
+      this.emit({ type: "room_created", code });
       this.activity.set(room, this.lastNow);
       return room;
     }
