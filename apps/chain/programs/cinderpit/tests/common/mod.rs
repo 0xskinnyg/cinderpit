@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 use anchor_lang::{system_program, AccountDeserialize, InstructionData, ToAccountMetas};
-use cinderpit::state::{Config, Match, CONFIG_SEED, MATCH_SEED};
+use cinderpit::state::{Config, Match, MatchState, CONFIG_SEED, MATCH_SEED};
 use litesvm::{types::TransactionResult, LiteSVM};
 use solana_sdk::{
     instruction::Instruction, pubkey::Pubkey, signature::Keypair, signer::Signer, transaction::Transaction,
@@ -10,18 +10,21 @@ use std::process::Command;
 
 pub const SOL: u64 = 1_000_000_000;
 
+/// Always runs `cargo build-sbf`, once per test binary. It is incremental, so it is cheap when
+/// `src` is unchanged, and the `.so` can never be older than `src`. It needs no network once the
+/// crates in `Cargo.lock` are cached.
 pub fn program_so() -> PathBuf {
+    static BUILT: std::sync::Once = std::sync::Once::new();
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let so = dir.join("../../target/deploy/cinderpit.so");
-    if !so.exists() {
+    BUILT.call_once(|| {
         let status = Command::new("cargo")
             .args(["build-sbf", "--manifest-path"])
             .arg(dir.join("Cargo.toml"))
             .status()
             .expect("cargo build-sbf is required to run the in-process tests (see docs/SOLANA.md)");
         assert!(status.success(), "cargo build-sbf failed");
-    }
-    so
+    });
+    dir.join("../../target/deploy/cinderpit.so")
 }
 
 pub struct Env {
@@ -109,6 +112,19 @@ pub fn join(env: &mut Env, id: [u8; 16], player: &Keypair) -> TransactionResult 
 pub fn read_match(env: &Env, id: &[u8; 16]) -> Match {
     let acc = env.svm.get_account(&match_pda(id)).expect("match account");
     Match::try_deserialize(&mut acc.data.as_slice()).unwrap()
+}
+
+/// Overwrites the Match account's state by rewriting its data.
+pub fn set_match_state(env: &mut Env, id: &[u8; 16], state: MatchState) {
+    use anchor_lang::AccountSerialize;
+    let pda = match_pda(id);
+    let mut acc = env.svm.get_account(&pda).expect("match account");
+    let mut m = Match::try_deserialize(&mut acc.data.as_slice()).unwrap();
+    m.state = state;
+    let mut data = Vec::new();
+    m.try_serialize(&mut data).unwrap();
+    acc.data[..data.len()].copy_from_slice(&data);
+    env.svm.set_account(pda, acc).unwrap();
 }
 
 pub fn read_config(env: &Env) -> Config {

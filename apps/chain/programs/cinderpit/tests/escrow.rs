@@ -75,3 +75,24 @@ fn join_rejects_a_full_match() {
     let late = funded(&mut env, 3);
     assert!(failed_with(&join(&mut env, ID, &late), "MatchFull"));
 }
+
+#[test]
+fn join_rejects_every_non_open_state_and_changes_nothing() {
+    use cinderpit::state::MatchState;
+    for state in [MatchState::Locked, MatchState::Settled, MatchState::Cancelled] {
+        let mut env = setup();
+        create_match(&mut env, ID, SOL, 3).unwrap();
+        let first = funded(&mut env, 5);
+        join(&mut env, ID, &first).unwrap();
+        set_match_state(&mut env, &ID, state);
+        let pot = env.svm.get_balance(&match_pda(&ID)).unwrap();
+        let late = funded(&mut env, 5);
+        let late_before = env.svm.get_balance(&late.pubkey()).unwrap();
+        assert!(failed_with(&join(&mut env, ID, &late), "NotOpen"), "state {state:?}");
+        assert_eq!(env.svm.get_balance(&match_pda(&ID)).unwrap(), pot);
+        assert_eq!(env.svm.get_balance(&late.pubkey()).unwrap(), late_before - 5_000);
+        let m = read_match(&env, &ID);
+        assert_eq!(m.players, vec![first.pubkey()]);
+        assert_eq!(m.state, state);
+    }
+}
