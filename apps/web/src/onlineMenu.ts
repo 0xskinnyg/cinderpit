@@ -41,7 +41,7 @@ export function menuKey(m: OnlineMenu, key: string): MenuResult {
       default: return { menu: base };
     }
   }
-  if (key === "Escape") return { menu: { ...base, field: "main" } };
+  if (key === "Escape") return { menu: { ...base, field: "main", name: m.field === "name" ? sanitizeName(m.name) : m.name } };
   if (m.field === "name") {
     if (key === "Enter") {
       const name = sanitizeName(m.name);

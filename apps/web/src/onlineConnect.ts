@@ -2,6 +2,7 @@
 // NetClient and the factory are injected, so tests use fakes.
 import type { ServerMessage } from "@cinderpit/protocol";
 import { NetClient, type NetHandlers, type Timers, type TransportFactory } from "./net.js";
+import { sanitizeName } from "./playerName.js";
 import { initialFlow, reduce, type Flow, type FlowEvent } from "./onlineFlow.js";
 
 export class OnlineSession {
@@ -27,7 +28,7 @@ export class OnlineSession {
         onStatus: (status) => this.dispatch({ type: "status", status }),
         onPing: (rttMs) => this.dispatch({ type: "ping", rttMs }),
       };
-      const net = new NetClient(this.factory, this.timers, this.getName(), handlers);
+      const net = new NetClient(this.factory, this.timers, sanitizeName(this.getName()), handlers);
       this.net = net;
       net.connect();
     }

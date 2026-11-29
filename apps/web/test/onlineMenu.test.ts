@@ -52,3 +52,15 @@ describe("onlineMenu", () => {
     expect(r.action).toBeUndefined();
   });
 });
+
+describe("onlineMenu name escape", () => {
+  it("clearing the name then Escape leaves a sanitised name", () => {
+    let m = menuKey(openMenu("Ann"), "n").menu;
+    m = typeKeys(m, "\b");
+    for (let i = 0; i < 5; i++) m = menuKey(m, "Backspace").menu;
+    expect(m.name).toBe("");
+    const r = menuKey(m, "Escape");
+    expect(r.menu.field).toBe("main");
+    expect(r.menu.name).toBe(DEFAULT_NAME);
+  });
+});

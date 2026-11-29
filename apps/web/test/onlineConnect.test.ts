@@ -15,9 +15,9 @@ class FakeTransport implements Transport {
   recv(msg: ServerMessage): void { const r = encode(msg); if (r.ok) this.onmessage?.(r.text); }
 }
 const timers: Timers = { now: () => 0, setTimeout: () => 1, clearTimeout: () => {} };
-const setup = () => {
+const setup = (name = () => "Ann") => {
   const ts: FakeTransport[] = [];
-  const s = new OnlineSession(() => { const t = new FakeTransport(); ts.push(t); return t; }, timers, () => "Ann");
+  const s = new OnlineSession(() => { const t = new FakeTransport(); ts.push(t); return t; }, timers, name);
   return { s, ts };
 };
 const welcome: ServerMessage = { type: "welcome", id: 3, token: "" } as ServerMessage;
@@ -67,5 +67,13 @@ describe("OnlineSession", () => {
     ts[0]!.recv({ type: "error", code: "room_full", message: "full" } as ServerMessage);
     expect(s.flow.state).toEqual({ kind: "menu", error: "room_full" });
     expect(ts[0]!.closed).toBe(true);
+  });
+  it("hello never carries an empty or whitespace name", () => {
+    for (const raw of ["", "   ", "\t\n"]) {
+      const { s, ts } = setup(() => raw);
+      s.dispatch({ type: "action", action: "quickplay" });
+      ts[0]!.onopen?.();
+      expect(ts[0]!.sent[0]).toMatchObject({ type: "hello", name: "Warlock" });
+    }
   });
 });

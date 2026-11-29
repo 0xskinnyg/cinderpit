@@ -83,7 +83,9 @@ function describe(st: FlowState): string[] {
 }
 
 function onlineKey(e: KeyboardEvent): void {
-  e.preventDefault();
+  if (e.ctrlKey) return;
+  const handled = e.key.length === 1 || e.key === "Escape" || e.key === "Enter" || e.key === "Backspace";
+  if (handled) e.preventDefault();
   const f = session?.flow;
   if (!session || !f) { if (e.code === "Escape") mode = "menu"; return; }
   if (f.state.kind === "menu") {
@@ -91,7 +93,7 @@ function onlineKey(e: KeyboardEvent): void {
     onlineMenu = r.menu;
     const a = r.action;
     if (!a) return;
-    if (a.type === "cancel") { mode = "menu"; session = null; }
+    if (a.type === "cancel") leaveOnline();
     else if (a.type === "saveName") onlineMenu = { ...onlineMenu, name: saveName(localStorage, a.name) };
     else if (a.type === "quickplay") session.dispatch({ type: "action", action: "quickplay" });
     else if (a.type === "create") session.dispatch({ type: "action", action: "create" });
