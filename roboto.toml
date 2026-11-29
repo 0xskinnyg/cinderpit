@@ -1,7 +1,7 @@
 # Roboto develops Cinderpit. Run it in a dedicated clone, never in your own checkout.
 base_branch = "main"
 backlog = "backlog.md"
-push_after_merge = false   # set true once origin is on GitHub and the clone can push
+push_after_merge = true   # set true once origin is on GitHub and the clone can push
 step_delay_seconds = 0
 tick_seconds = 0
 max_review_rounds = 3
