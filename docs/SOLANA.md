@@ -102,3 +102,15 @@ to the checks list there.
 bytes written by `apps/chain/programs/cinderpit/tests/fixtures.rs`. `cargo test` fails if the committed file is
 stale. After changing the program, run `cd apps/chain && CINDERPIT_WRITE_FIXTURES=1 cargo test --test fixtures`
 and commit the result. The `packages/chain` tests compare the builders and decoders against it byte for byte.
+
+## 11. Local end to end (partial)
+
+```sh
+pnpm e2e:local
+```
+
+Needs `solana-test-validator` and `cargo build-sbf` (section 1) and free port 8899. The script (`apps/chain/scripts/e2e-local.ts`) refuses any cluster but `localnet`, builds the program, starts a validator on a
+temp ledger with the program preloaded at its declared id, airdrops 10 SOL to an authority and two players
+(throwaway in-memory keys), and always stops the validator and deletes the ledger. **The 2-player wagered match and
+the winner balance check (pot minus fee) are pending**: the pure check (`checkPayout`) exists in
+`e2e-lib.ts` but is not yet wired in. Not part of `pnpm test`.
