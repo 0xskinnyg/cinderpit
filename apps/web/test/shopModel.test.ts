@@ -47,4 +47,16 @@ describe("mode rows", () => {
     expect(modeMessage({}, "meteor", "b")).toBeNull();
     expect(modeMessage({}, "nope", "b")).toBeNull();
   });
+  it("labels a spell with its active mode, or the plain name without modes", async () => {
+    const { spellLabel } = await import("../src/shopModel");
+    expect(spellLabel("lightning", {}, "LIGHTNING")).toBe("Strike");
+    expect(spellLabel("lightning", { lightning: "b" }, "LIGHTNING")).toBe("Ghost");
+    expect(spellLabel("meteor", { lightning: "b" }, "METEOR")).toBe("METEOR");
+  });
+  it("truncates the label to the given width", async () => {
+    const { spellLabel } = await import("../src/shopModel");
+    expect(spellLabel("gravity", { gravity: "b" }, "DARK MATTER", 4)).toBe("Sile");
+    expect(spellLabel("meteor", {}, "METEOR", 3)).toBe("MET");
+    expect(spellLabel("meteor", {}, "METEOR", 0)).toBe("");
+  });
 });

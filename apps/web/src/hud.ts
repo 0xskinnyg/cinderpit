@@ -2,7 +2,7 @@ import { SPELLS, SPELL_DEFS, type Game } from "@cinderpit/sim";
 import { TITLE } from "@cinderpit/render";
 import { COLS, ROWS, shrinkIn } from "./scene.js";
 import { PALETTE } from "./fx.js";
-import { goldLine } from "./shopModel.js";
+import { goldLine, spellLabel } from "./shopModel.js";
 import type { ResultView } from "./resultModel.js";
 
 export interface Screen {
@@ -44,7 +44,7 @@ export function drawSpells(s: Screen, g: Game, me: number): void {
     const total = d.cd * g.cfg.cooldownScale, left = w.cd[sp];
     const ready = left <= 0;
     const col = ready ? "#ffe9a8" : "#8a7a68";
-    s.put(x0 + i * slot, ROWS - 4, `[${d.key}] ${SPELL_NAMES[sp]}`, col);
+    s.put(x0 + i * slot, ROWS - 4, `[${d.key}] ${spellLabel(sp, w.modes, SPELL_NAMES[sp]!, slot - 5)}`, col);
     s.put(x0 + i * slot, ROWS - 3, bar(1 - left / total, 12, "=", "."), ready ? "#ff9a3c" : "#6d5648");
     if (!ready) s.put(x0 + i * slot + 13, ROWS - 3, left.toFixed(1), "#b8a090");
   });
