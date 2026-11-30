@@ -11,6 +11,7 @@ const samples: Message[] = [
   { type: "ready" },
   { type: "input", seq: 3 },
   { type: "input", seq: 4, move: { x: 1, y: -1 }, cast: { spell: "fireball", x: 5, y: 6 } },
+  { type: "input", seq: 5, cast: { spell: "scourge", x: 0, y: 0 } },
   { type: "ping", t: 12.5 },
   { type: "bet", amountLamports: "500000000" },
   { type: "bets", entries: [{ playerId: 1, color: 0, amountLamports: "500000000", shareBps: 10000 }], poolLamports: "500000000" },
@@ -44,6 +45,10 @@ describe("protocol codec", () => {
     if (!enc.ok) return;
     const dec = decode(enc.text);
     expect(dec).toEqual({ ok: true, msg });
+  });
+
+  it("rejects an unknown spell id in input.cast", () => {
+    expect(decode(JSON.stringify({ type: "input", seq: 1, cast: { spell: "doom", x: 0, y: 0 } })).ok).toBe(false);
   });
 
   it("rejects unknown types", () => {
