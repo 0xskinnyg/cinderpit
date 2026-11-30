@@ -3,7 +3,7 @@ import { emptyLevels, spellCooldown, spellDamage } from "./spellLevels.js";
 import { GHOST_DAMAGE_MUL, HOOK_PULL, RECHARGE_REFUND, SILENCE_SECONDS, botModes, emptyModes } from "./spellModes.js";
 import {
   SPELLS,
-  type Config, type Game, type Input, type Missile, type Pillar, type SpellDef, type SpellId, type Warlock, type Zone,
+  type Config, type Game, type Input, type Missile, type Pillar, type SpellDef, type SpellId, type Terrain, type Warlock, type Zone,
 } from "./types.js";
 import {
   ARMOUR_DAMAGE_MUL, BOOTS_SPEED_MUL, GOLD_PER_ROUND, ITEM_IDS, RING_COOLDOWN_MUL, SHOP_FIRST_SECONDS, SHOP_NEXT_SECONDS,
@@ -38,9 +38,13 @@ export const DEFAULT_CONFIG: Config = {
   winsToMatch: 3,
   pillarCount: 0,
   pillarRadius: 0.8,
+  iceCount: 0,
+  iceRadius: 2,
 };
 
 export const PLAYER_COLORS = 8;
+/** Friction on ice is this fraction of normal friction, so warlocks keep sliding. */
+export const ICE_FRICTION_MUL = 0.2;
 const LAVA_CREDIT_SECONDS = 8;
 const ROUND_END_SECONDS = 3;
 /** Scourge ultimate: a blast centred on the caster. Never hurts the caster (blast skips the owner). */
@@ -67,7 +71,7 @@ export function createGame(players: PlayerSpec[], cfg: Partial<Config> = {}): Ga
     winner: -1, matchWinner: -1,
     radius: startRadius(players.length), target: startRadius(players.length),
     shrinkT: 0, warned: false, startPlayers: players.length, nextId: 1,
-    warlocks: [], missiles: [], zones: [], pillars: [], events: [],
+    warlocks: [], missiles: [], zones: [], pillars: [], terrain: [], events: [],
   };
   players.forEach((p, i) => {
     g.warlocks.push({
@@ -95,12 +99,35 @@ export function placePillars(seed: number, round: number, count: number, radius:
   return out;
 }
 
+/** Ice patches sit between the pillar ring and the spawn ring and never overlap a pillar. Own Rng (different salt), so g.rng is untouched. */
+export function placeIce(seed: number, round: number, count: number, radius: number, arenaRadius: number, pillars: Pillar[]): Terrain[] {
+  const out: Terrain[] = [];
+  if (count <= 0) return out;
+  const rng = new Rng((seed + Math.imul(round, 0x9e3779b1) + 0x7f4a7c15) >>> 0);
+  for (let i = 0; i < count; i++) {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const a = rng.range(0, Math.PI * 2);
+      const d = arenaRadius * rng.range(0.3, 0.5);
+      const x = Math.cos(a) * d, y = Math.sin(a) * d;
+      if (pillars.some((p) => Math.hypot(p.x - x, p.y - y) < p.r + radius)) continue;
+      out.push({ kind: "ice", x, y, r: radius });
+      break;
+    }
+  }
+  return out;
+}
+
+export function onIce(g: Game, x: number, y: number): boolean {
+  return g.terrain.some((t) => t.kind === "ice" && Math.hypot(t.x - x, t.y - y) < t.r);
+}
+
 export function resetRound(g: Game): void {
   const n = g.warlocks.length;
   const r0 = startRadius(g.startPlayers);
   g.radius = r0; g.target = r0; g.shrinkT = 0; g.warned = false;
   g.missiles = []; g.zones = []; g.winner = -1;
   g.pillars = placePillars(g.cfg.seed, g.round, g.cfg.pillarCount, g.cfg.pillarRadius, r0);
+  g.terrain = placeIce(g.cfg.seed, g.round, g.cfg.iceCount, g.cfg.iceRadius, r0, g.pillars);
   g.phase = "countdown"; g.phaseT = 0;
   g.warlocks.forEach((w, i) => {
     const a = (i / n) * Math.PI * 2 - Math.PI / 2;
@@ -328,6 +355,7 @@ function stepZones(g: Game): void {
 function stepMotion(g: Game): void {
   const { dt, moveSpeed, friction, bodyRadius } = g.cfg;
   const decay = Math.exp(-friction * dt);
+  const iceDecay = Math.exp(-friction * ICE_FRICTION_MUL * dt);
   for (const w of g.warlocks) {
     if (!w.alive) continue;
     if (w.stun <= 0 && w.dest) {
@@ -337,7 +365,8 @@ function stepMotion(g: Game): void {
       else { const s = Math.min(moveSpeed * (hasItem(w, "boots") ? BOOTS_SPEED_MUL : 1) * dt, d); w.x += (dx / d) * s; w.y += (dy / d) * s; w.facing = Math.atan2(dy, dx); }
     }
     w.x += w.vx * dt; w.y += w.vy * dt;
-    w.vx *= decay; w.vy *= decay;
+    const k = g.terrain.length > 0 && onIce(g, w.x, w.y) ? iceDecay : decay;
+    w.vx *= k; w.vy *= k;
   }
   const a = aliveWarlocks(g);
   for (let i = 0; i < a.length; i++) {

@@ -25,9 +25,14 @@ export interface Config {
   /** Static pillars per round, placed from the seed. 0 disables them. */
   pillarCount: number;
   pillarRadius: number;
+  /** Ice patches per round, placed from the seed. 0 disables them. */
+  iceCount: number;
+  iceRadius: number;
 }
 
 export interface Pillar { x: number; y: number; r: number }
+
+export interface Terrain { kind: "ice"; x: number; y: number; r: number }
 
 export interface SpellDef { key: string; cd: number; range: number }
 
@@ -92,6 +97,8 @@ export interface Game {
   zones: Zone[];
   /** Fixed for the round and derived from seed + round, so they are not in the snapshot. */
   pillars: Pillar[];
+  /** Fixed for the round and derived from seed + round, like pillars, so not in the snapshot. */
+  terrain: Terrain[];
   events: GameEvent[];
 }
 
