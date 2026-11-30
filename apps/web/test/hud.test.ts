@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SPELLS, createGame } from "@cinderpit/sim";
-import { SPELL_NAMES, SPELL_SLOT, drawSpells, type Screen } from "../src/hud.js";
+import { SPELL_NAMES, SPELL_SLOT, ULTIMATES, drawSpells, type Screen } from "../src/hud.js";
 import { COLS } from "../src/scene.js";
 
 describe("spell bar", () => {
@@ -29,8 +29,15 @@ describe("ultimate slot", () => {
     const out = draw(0);
     expect(out.some((t) => t.startsWith("[F] SCOURGE"))).toBe(true);
     expect(out.some((t) => /^\d+\.\d$/.test(t))).toBe(false);
+    expect(out).toContain("ULT");
+  });
+  it("marks only ultimates as ULT", () => {
+    expect(ULTIMATES).toEqual(["scourge"]);
+    expect(draw(0).filter((t) => t === "ULT")).toHaveLength(1);
   });
   it("shows the remaining cooldown while recharging", () => {
-    expect(draw(12.5)).toContain("12.5");
+    const out = draw(12.5);
+    expect(out).toContain("12.5");
+    expect(out).not.toContain("ULT");
   });
 });

@@ -36,6 +36,9 @@ export function drawBoard(s: Screen, g: Game, me: number): void {
 /** Width of one spell slot in the spell bar. SPELLS.length * SPELL_SLOT must fit in COLS. */
 export const SPELL_SLOT = 16;
 
+/** Spells that are ultimates. The spell bar marks them "ULT" when ready. */
+export const ULTIMATES: readonly string[] = ["scourge"];
+
 export function drawSpells(s: Screen, g: Game, me: number): void {
   const w = g.warlocks.find((v) => v.id === me);
   if (!w) return;
@@ -50,6 +53,7 @@ export function drawSpells(s: Screen, g: Game, me: number): void {
     s.put(x0 + i * slot, ROWS - 4, `[${d.key}] ${spellLabel(sp, w.modes, SPELL_NAMES[sp]!, slot - 5)}`, col);
     s.put(x0 + i * slot, ROWS - 3, bar(1 - left / total, 12, "=", "."), ready ? "#ff9a3c" : "#6d5648");
     if (!ready) s.put(x0 + i * slot + 12, ROWS - 3, left.toFixed(1), "#b8a090");
+    else if (ULTIMATES.includes(sp)) s.put(x0 + i * slot + 12, ROWS - 3, "ULT", "#ffd24a");
   });
 }
 
