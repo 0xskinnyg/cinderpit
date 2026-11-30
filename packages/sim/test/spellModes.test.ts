@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOOK_PULL, RECHARGE_REFUND, SILENCE_SECONDS, botInput, castSpell, createBrain, createGame, setMode, step, type Game, type Input, type SpellMode } from "../src/index.js";
+import { SPELLS, HOOK_PULL, RECHARGE_REFUND, SILENCE_SECONDS, botInput, Rng, castSpell, createBrain, createGame, setMode, step, type Game, type Input, type SpellId, type SpellMode } from "../src/index.js";
 
 function countdown(): Game {
   return createGame([{ name: "a" }, { name: "b" }], { cooldownScale: 1 });
@@ -204,5 +204,86 @@ describe("bot spell modes", () => {
   it("still rejects an unknown mode", () => {
     const g = countdown();
     expect(setMode(g, 0, "lightning", "c" as SpellMode)).toBe(false);
+  });
+});
+
+describe("bot mode-aware casting", () => {
+  /** A fight with bot 0 at the origin; every spell of 0 is on cooldown except `ready`; foes are placed by the caller. */
+  function arena(foes: Array<[number, number]>, ready: SpellId[]): { g: Game; me: Game["warlocks"][number] } {
+    const g = createGame([{ name: "me", bot: true }, ...foes.map((_, i) => ({ name: `f${i}`, bot: true }))], { seed: 1, cooldownScale: 1 });
+    while (g.phase === "countdown") step(g);
+    const me = g.warlocks[0]!;
+    me.x = 0; me.y = 0; me.vx = 0; me.vy = 0;
+    for (const s of SPELLS) me.cd[s] = ready.includes(s) ? 0 : 99;
+    foes.forEach(([x, y], i) => { const f = g.warlocks[i + 1]!; f.x = x; f.y = y; f.vx = 0; f.vy = 0; });
+    return { g, me };
+  }
+  /** What the bot casts with a fixed roll and no aim error, under the given modes. */
+  function cast(setup: () => { g: Game; me: Game["warlocks"][number] }, modes: Partial<Record<SpellId, SpellMode>>, roll: number) {
+    const { g, me } = setup();
+    Object.assign(me.modes, modes);
+    const b = createBrain(1, 0);
+    b.rng = { next: () => roll === -1 ? 0.5 : roll } as unknown as Rng;
+    return botInput(g, 0, b).cast;
+  }
+
+  it("Silence casts gravity at a caster in a 1v1; Entangle does not", () => {
+    const setup = () => arena([[5, 0]], ["gravity", "fireball"]);
+    expect(cast(setup, { gravity: "a" }, 0.1)?.spell).toBe("fireball");
+    const c = cast(setup, { gravity: "b" }, 0.99);
+    expect(c).toMatchObject({ spell: "gravity", x: 5, y: 0 });
+  });
+  it("Silence skips a foe with no attack ready and picks the caster among foes", () => {
+    const setup = () => { const r = arena([[4, 0], [-7, 0]], ["gravity", "fireball"]); for (const s of SPELLS) { r.g.warlocks[1]!.cd[s] = 99; r.g.warlocks[2]!.cd[s] = 99; } return r; };
+    expect(cast(setup, { gravity: "b" }, 0.99)?.spell).toBe("fireball");
+    const d = cast(() => { const r = arena([[4, 0], [-7, 0]], ["gravity"]); for (const s of SPELLS) r.g.warlocks[1]!.cd[s] = 99; return r; }, { gravity: "b" }, 0.99);
+    expect(d).toMatchObject({ spell: "gravity", x: -7, y: 0 });
+  });
+  it("Recharge throws the boomerang past the roll gate; Bounce does not", () => {
+    const setup = () => arena([[6, 0]], ["boomerang", "fireball"]);
+    expect(cast(setup, { boomerang: "a" }, 0.95)?.spell).toBe("fireball");
+    expect(cast(setup, { boomerang: "b" }, 0.95)?.spell).toBe("boomerang");
+    expect(cast(setup, { boomerang: "b" }, 0.1)?.spell).toBe("boomerang");
+  });
+  it("Strike holds back near our own fireball; Ghost strikes anyway", () => {
+    const setup = () => {
+      const r = arena([[6, 0]], ["lightning", "fireball"]);
+      r.g.missiles.push({ id: 900, kind: "fireball", owner: 0, x: 5.5, y: 0.5, vx: 0, vy: 0, r: 0.4, dmg: 5, life: 5, tx: 6, ty: 0, returning: false, hitDone: false });
+      return r;
+    };
+    expect(cast(setup, { lightning: "a" }, 0.1)?.spell).toBe("fireball");
+    expect(cast(setup, { lightning: "b" }, 0.1)?.spell).toBe("lightning");
+  });
+  it("Strike still strikes when our fireball is far from the target", () => {
+    const setup = () => {
+      const r = arena([[6, 0]], ["lightning", "fireball"]);
+      r.g.missiles.push({ id: 900, kind: "fireball", owner: 0, x: 0, y: 3, vx: 0, vy: 0, r: 0.4, dmg: 5, life: 5, tx: 0, ty: 3, returning: false, hitDone: false });
+      return r;
+    };
+    expect(cast(setup, { lightning: "a" }, 0.1)?.spell).toBe("lightning");
+  });
+  it("Hook prefers a distant foe over one inside the full-pull range", () => {
+    const setup = () => arena([[2, 0], [-5, 0]], ["fireball"]);
+    const near = cast(setup, { fireball: "a" }, -1);
+    const far = cast(setup, { fireball: "b" }, -1);
+    expect(near?.spell).toBe("fireball"); expect(near!.x).toBeGreaterThan(0);
+    expect(far?.spell).toBe("fireball"); expect(far!.x).toBeLessThan(0);
+  });
+  it("live matches with different seeds get different bot modes and play out differently", () => {
+    const play = (seed: number) => {
+      const g = createGame([1, 2, 3, 4].map((i) => ({ name: `b${i}`, bot: true })), { seed });
+      const modes = JSON.stringify(g.warlocks.map((w) => w.modes));
+      const brains = g.warlocks.map((w) => createBrain(seed, w.id));
+      for (let i = 0; i < 900; i++) {
+        const inputs: Record<number, Input> = {};
+        for (const w of g.warlocks) inputs[w.id] = botInput(g, w.id, brains[w.id]!);
+        step(g, inputs);
+      }
+      return { modes, state: JSON.stringify(g) };
+    };
+    const a = play(21), b = play(22);
+    expect(a.modes).not.toBe(b.modes);
+    expect(a.state).not.toBe(b.state);
+    expect(play(21)).toEqual(a);
   });
 });
