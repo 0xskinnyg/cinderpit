@@ -1,4 +1,5 @@
 import type { ServerMessage } from "@cinderpit/protocol";
+import { spellForKey } from "./keymap.js";
 import { ShopScreen } from "./shopScreen.js";
 import { asciify, warlockCells, type Cells } from "@cinderpit/render";
 import { botInput, createBrain, createGame, step, SPELL_DEFS, SPELLS, type Brain, type Game, type Input, type SpellId } from "@cinderpit/sim";
@@ -20,8 +21,6 @@ import { COLS, ROWS, Scene, makeView, toCellX, toCellY, type View } from "./scen
 
 const NAMES = ["YOU", "IGNIS", "VOLT", "MORTIS", "NYX", "KAEL"];
 const BOT_NAMES = ["IGNIS", "VOLT", "MORTIS", "NYX", "KAEL", "ZEPH"];
-const KEYS: Record<string, SpellId> = {};
-for (const s of SPELLS) KEYS[SPELL_DEFS[s].key.toLowerCase()] = s;
 const FONT = '"DejaVu Sans Mono", "SF Mono", Menlo, Consolas, monospace';
 
 const canvas = document.getElementById("screen") as HTMLCanvasElement;
@@ -205,7 +204,6 @@ addEventListener("keydown", (e) => {
     if (!inMatch()) { onlineKey(e); return; }
     if (e.code === "Escape") { e.preventDefault(); leaveOnline(); return; }
   }
-  const k = e.key.toLowerCase();
   if (e.code === "Space") { fast = true; e.preventDefault(); return; }
   const mv = MOVE_CODES[e.code];
   if ((mode === "play" || inMatch()) && mv) { held.add(mv); e.preventDefault(); return; }
@@ -218,7 +216,7 @@ addEventListener("keydown", (e) => {
   }
   if (e.code === "Escape") { mode = "menu"; newGame(false); return; }
   if ((e.code === "Enter" || e.code === "NumpadEnter") && game.matchWinner >= 0) { newGame(true); helpT = 8; return; }
-  const sp = e.code.startsWith("Key") ? KEYS[e.code.slice(3).toLowerCase()] : KEYS[k];
+  const sp = spellForKey(e.code, e.key);
   if (sp) { pendingCast = { spell: sp, x: mouse.x, y: mouse.y }; e.preventDefault(); }
 });
 addEventListener("keyup", (e) => { if (e.code === "Space") fast = false; const mv = MOVE_CODES[e.code]; if (mv) held.delete(mv); });
@@ -396,7 +394,7 @@ function render(t: number): void {
     } else drawOnline(screen, view);
   } else {
     drawBoard(screen, game, me); drawTop(screen, game); drawSpells(screen, game, me); drawBanner(screen, game, me);
-    if (helpT > 0) screen.center(ROWS - 7, "MOVE: WASD / arrows / right-click     CAST: Q F E R T Y C toward the cursor     LEFT-CLICK: fireball", "#ffe9a8");
+    if (helpT > 0) screen.center(ROWS - 7, "MOVE: WASD / arrows / right-click     CAST: Q G E R T Y C F toward the cursor     LEFT-CLICK: fireball", "#ffe9a8");
     const mw = game.warlocks.find((w) => w.id === me);
     if (mw && !mw.alive && game.phase === "fight") screen.center(5, "YOU FELL - spectating (hold SPACE to fast-forward)", "#ff9a6a");
     if (mw?.dest) screen.put(Math.round(toCellX(view, mw.dest.x)), Math.round(toCellY(view, mw.dest.y)), "x", "#ffffff", 0.7);
