@@ -1,3 +1,4 @@
+import { Rng } from "./rng.js";
 import { SPELLS, type Game, type SpellId, type SpellMode } from "./types.js";
 
 export const SPELL_MODES = ["a", "b"] as const;
@@ -68,4 +69,15 @@ export function setMode(g: Game, id: number, spell: SpellId, mode: SpellMode): b
   if (!MODE_DEFS[spell]) return false;
   w.modes[spell] = mode;
   return true;
+}
+
+/**
+ * The modes a bot picks for a match: one coin flip per spell that has a second mode, from its own stream
+ * seeded by (seed, id). Pure, so a replay of the match reproduces the same choice.
+ */
+export function botModes(seed: number, id: number): Record<SpellId, SpellMode> {
+  const r = new Rng(((seed ^ (id * 2654435761)) ^ 0x9e3779b9) >>> 0);
+  const m = emptyModes();
+  for (const s of SPELLS) if (MODE_DEFS[s]) m[s] = r.next() < 0.5 ? "a" : "b";
+  return m;
 }

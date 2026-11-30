@@ -1,4 +1,5 @@
 import { SPELL_DEFS, aliveWarlocks } from "./game.js";
+import { HOOK_PULL } from "./spellModes.js";
 import { Rng } from "./rng.js";
 import type { Game, Input, SpellId, Vec, Warlock } from "./types.js";
 
@@ -10,6 +11,15 @@ export function createBrain(seed: number, id: number, level: 0 | 1 | 2 = 1): Bra
 
 const THINK = [0.55, 0.35, 0.2];
 const AIM_ERR = [1.2, 0.6, 0.25];
+
+/** Lightning zone radius plus a fireball's reach: a Strike closer than this to our own fireball would detonate it. */
+const STRIKE_CLEAR = 2.5;
+const ATTACKS: SpellId[] = ["fireball", "lightning", "meteor", "boomerang", "gravity"];
+
+/** A foe that could cast an attack right now (not stunned or silenced). */
+function hasAttackReady(w: Warlock): boolean {
+  return w.stun <= 0 && w.silence <= 0 && ATTACKS.some((s) => ready(w, s));
+}
 
 function ready(w: Warlock, s: SpellId): boolean { return w.cd[s] <= 0; }
 
@@ -51,8 +61,13 @@ export function botInput(g: Game, id: number, b: Brain): Input {
   }
   // 3. target: nearest foe, prefer ones closer to the edge
   let tgt = foes[0]!; let best = Infinity;
+  // Hook drags the foe up to HOOK_PULL toward us but never past touching distance, so under Hook a distant foe is
+  // worth more: distance counts half, and a foe inside the full-pull range (HOOK_PULL + touching) is penalised.
+  const hookMode = me.modes.fireball === "b";
+  const fullPull = HOOK_PULL + g.cfg.bodyRadius * 2;
   for (const f of foes) {
-    const d = Math.hypot(f.x - me.x, f.y - me.y) - (Math.hypot(f.x, f.y) / g.radius) * 3;
+    const fd = Math.hypot(f.x - me.x, f.y - me.y);
+    const d = (hookMode ? fd * 0.5 + (fd < fullPull ? 2 : 0) : fd) - (Math.hypot(f.x, f.y) / g.radius) * 3;
     if (d < best) { best = d; tgt = f; }
   }
   const dist = Math.hypot(tgt.x - me.x, tgt.y - me.y);
@@ -63,10 +78,22 @@ export function botInput(g: Game, id: number, b: Brain): Input {
   // 4. cast
   const roll = b.rng.next();
   const lx = tgt.x + tgt.vx * 0.5, ly = tgt.y + tgt.vy * 0.5;
-  if (ready(me, "lightning") && dist < SPELL_DEFS.lightning.range && roll < 0.5) out.cast = { spell: "lightning", x: lx, y: ly };
+  // Mode-aware casting. Each rule follows from what the second mode does (see spellModes.ts):
+  // - Strike (lightning a) detonates fireballs in its zone, so do not strike where our own fireball is flying.
+  //   Ghost (b) passes through them, so it has no such restriction.
+  // - Recharge (boomerang b) refunds RECHARGE_REFUND s when caught, so it is cheap to throw: cast whenever ready
+  //   and in range, without the usual chance gate.
+  // - Silence (gravity b) stops casting, so it is worth it only against a foe with an attack ready, and even in a
+  //   1v1. Entangle (a) needs company to be worth the long cooldown.
+  const strike = me.modes.lightning !== "b", recharge = me.modes.boomerang === "b", silence = me.modes.gravity === "b";
+  const ownFireballNear = g.missiles.some((m) => m.owner === id && m.kind === "fireball" && Math.hypot(m.x - lx, m.y - ly) < STRIKE_CLEAR);
+  const caster = silence ? foes.filter((f) => hasAttackReady(f) && Math.hypot(f.x - me.x, f.y - me.y) < 11)
+    .sort((p, q) => Math.hypot(p.x - me.x, p.y - me.y) - Math.hypot(q.x - me.x, q.y - me.y))[0] : undefined;
+  if (ready(me, "lightning") && dist < SPELL_DEFS.lightning.range && roll < 0.5 && !(strike && ownFireballNear)) out.cast = { spell: "lightning", x: lx, y: ly };
   else if (ready(me, "meteor") && dist < SPELL_DEFS.meteor.range && roll < 0.6) out.cast = { spell: "meteor", x: lx + tgt.vx * 0.3, y: ly + tgt.vy * 0.3 };
-  else if (ready(me, "boomerang") && dist < 11 && roll < 0.7) out.cast = { spell: "boomerang", x: ax, y: ay };
-  else if (ready(me, "gravity") && dist < 11 && foes.length > 1 && roll < 0.8) out.cast = { spell: "gravity", x: tgt.x, y: tgt.y };
+  else if (ready(me, "boomerang") && dist < 11 && (recharge || roll < 0.7)) out.cast = { spell: "boomerang", x: ax, y: ay };
+  else if (ready(me, "gravity") && silence && caster) out.cast = { spell: "gravity", x: caster.x, y: caster.y };
+  else if (ready(me, "gravity") && !silence && dist < 11 && foes.length > 1 && roll < 0.8) out.cast = { spell: "gravity", x: tgt.x, y: tgt.y };
   else if (ready(me, "fireball") && dist < 16) out.cast = { spell: "fireball", x: ax, y: ay };
 
   // 5. move: keep a mid distance, strafe, stay inside the safe ring
