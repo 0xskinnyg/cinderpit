@@ -1,5 +1,5 @@
-import { botInput, createBrain, createGame, shopBuy, shopSeconds, snapshot, step, SPELLS } from "@cinderpit/sim";
-import type { Brain, Game, Input, MatchRecord, PlayerSpec, Snapshot } from "@cinderpit/sim";
+import { botInput, createBrain, createGame, shopBuy, setMode, shopSeconds, snapshot, step, SPELLS } from "@cinderpit/sim";
+import type { Brain, Game, Input, MatchRecord, PlayerSpec, Snapshot, SpellId, SpellMode } from "@cinderpit/sim";
 import { BET_PRESET_LAMPORTS } from "@cinderpit/protocol";
 import type { ServerMessage } from "@cinderpit/protocol";
 import { computePayouts } from "@cinderpit/chain";
@@ -241,6 +241,16 @@ export class Room {
     const r = shopBuy(g, m.warlock, itemId);
     if (!r.ok) return this.reject(playerId, r.reason, `cannot buy: ${r.reason}`);
     this.sendShop(g, m);
+    return true;
+  }
+
+  /** Choose a spell mode for a player. Valid in the shop and countdown phases; failures send an `error`. */
+  chooseMode(playerId: number, spell: SpellId, mode: SpellMode): boolean {
+    const g = this.game;
+    const m = this.members.find((x) => x.id === playerId);
+    if (!m) return false;
+    if (!g) return this.reject(playerId, "not_shop", "modes can only be chosen in the shop");
+    if (!setMode(g, m.warlock, spell, mode)) return this.reject(playerId, "bad_mode", "cannot choose that mode now");
     return true;
   }
 
