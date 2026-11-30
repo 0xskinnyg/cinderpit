@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { castSpell, createGame, step, type Game } from "../src/index.js";
+import { applySnapshot, castSpell, createGame, resetRound, snapshot, step, type Game } from "../src/index.js";
 
 const P = [{ name: "a" }, { name: "b" }];
 const mk = (seed: number, pillarCount = 3): Game => createGame(P, { seed, pillarCount });
@@ -28,10 +28,19 @@ describe("pillars", () => {
       }
     }
   });
-  it("do not touch g.rng and survive applySnapshot with the same seed", () => {
-    const g = mk(7);
-    expect(g.rng).toBe(7);
-    expect(mk(7).pillars).toEqual(g.pillars);
+  it("do not touch g.rng", () => {
+    expect(mk(7).rng).toBe(7);
+  });
+  it("match after applySnapshot on a fresh game with the same seed, in round 1 and later rounds", () => {
+    const a = mk(7);
+    const b = mk(7);
+    applySnapshot(b, snapshot(a));
+    expect(b.pillars).toEqual(a.pillars);
+    a.round = 3; resetRound(a);
+    expect(a.pillars).not.toEqual(b.pillars);
+    applySnapshot(b, snapshot(a));
+    expect(b.round).toBe(3);
+    expect(b.pillars).toEqual(a.pillars);
   });
   it("remove a fireball that enters one", () => {
     const g = fight(mk(3, 1));
