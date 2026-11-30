@@ -169,7 +169,8 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   Roboto: first piece merged. Still to do: The Link or Hook pair. Modes in the snapshot and client sync. Choosing a mode through the protocol and the server Room. The shop UI for choosing modes. Bots using modes.
   Roboto: first piece merged. Still to do: The Entangle or Silence and Link or Hook pairs. Modes in the snapshot and client sync. Choosing a mode through the protocol and the server Room. The shop UI for choosing modes. Bots using modes.
   Roboto: first piece merged. Still to do: The other three pairs (Bounce or Recharge, Entangle or Silence, Link or Hook). Modes in the snapshot and client sync. Choosing a mode through the protocol and the server Room. The shop UI for choosing modes and bots using modes.
-- [ ] G4 Ultimates on F (Scourge family)
+- [!] G4 Ultimates on F (Scourge family)
+  Roboto: it was not approved after 3 rounds. Last feedback: Nothing changed: the branch has no commits. Make the change and commit it. (branch roboto/g4-ultimates-on-f-scourge-family-11300549)
   Roboto: first piece merged. Still to do: The rest of the Scourge family has no members yet, so further ultimates are still to do. A person must also check in the browser that F casts the ultimate.
   Roboto: first piece merged. Still to do: The rest of the Scourge family has no members yet. G4 stays open for further ultimates. The manual browser check that F casts the ultimate also still needs a person.
   Roboto: first piece merged. Still to do: The rest of the Scourge family has no members yet, so G4 stays open for the further ultimates. Nothing else is confirmed missing after the shop sale.
