@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RECHARGE_REFUND, castSpell, createGame, setMode, step, type Game, type SpellMode } from "../src/index.js";
+import { RECHARGE_REFUND, SILENCE_SECONDS, castSpell, createGame, setMode, step, type Game, type SpellMode } from "../src/index.js";
 
 function countdown(): Game {
   return createGame([{ name: "a" }, { name: "b" }], { cooldownScale: 1 });
@@ -80,6 +80,59 @@ describe("spell modes", () => {
     const g = fight();
     expect(run("b", 3)).toBeCloseTo(3, 5);
     expect(g.warlocks[0]!.cd.boomerang).toBeGreaterThanOrEqual(0);
+  });
+  it("setMode accepts the gravity modes, and only in shop or countdown", () => {
+    const g = countdown();
+    expect(setMode(g, 0, "gravity", "b")).toBe(true);
+    expect(g.warlocks[0]!.modes.gravity).toBe("b");
+    const f = fight();
+    expect(setMode(f, 0, "gravity", "b")).toBe(false);
+    expect(f.warlocks[0]!.modes.gravity).toBe("a");
+  });
+  it("Entangle pulls and hurts foes in the well and does not silence", () => {
+    const g = fight();
+    const [a, b] = g.warlocks;
+    g.zones.push({ id: 900, kind: "well", owner: 0, x: 5, y: 0, r: 3.2, dur: 2.4, t: 0 });
+    b!.x = 6; b!.y = 0; b!.vx = 0; b!.vy = 0;
+    const hp = b!.hp;
+    step(g);
+    expect(b!.vx).toBeLessThan(0);
+    expect(b!.hp).toBeLessThan(hp);
+    expect(b!.silence).toBe(0);
+    expect(castSpell(g, b!, "fireball", 0, 0)).toBe(true);
+    expect(a!.silence).toBe(0);
+  });
+  it("Silence blocks casts in the well, expires on time, spares the owner and distant foes", () => {
+    const g = fight();
+    const [a, b] = g.warlocks;
+    g.phase = "shop"; setMode(g, 0, "gravity", "b"); g.phase = "fight";
+    g.zones.push({ id: 900, kind: "well", owner: 0, x: 5, y: 0, r: 3.2, dur: 0.2, t: 0 });
+    a!.x = 5; a!.y = 0; b!.x = 6; b!.y = 0; b!.vx = 0; b!.vy = 0;
+    const hp = b!.hp;
+    step(g);
+    expect(b!.silence).toBeGreaterThan(0);
+    expect(b!.vx).toBe(0);
+    expect(b!.hp).toBe(hp);
+    expect(a!.silence).toBe(0);
+    expect(castSpell(g, b!, "fireball", 0, 0)).toBe(false);
+    expect(b!.cd.fireball).toBe(0);
+    expect(castSpell(g, a!, "fireball", 0, 5)).toBe(true);
+    // well is gone after dur; the silence runs out after SILENCE_SECONDS
+    const dt = g.cfg.dt;
+    for (let i = 0; i < Math.ceil(0.3 / dt); i++) { b!.x = 6; b!.y = 0; step(g); }
+    expect(g.zones.length).toBe(0);
+    for (let i = 0; i < Math.ceil(SILENCE_SECONDS / dt) + 2; i++) step(g);
+    expect(b!.silence).toBe(0);
+    expect(castSpell(g, b!, "fireball", 0, 0)).toBe(true);
+  });
+  it("Silence does not reach foes outside the well", () => {
+    const g = fight();
+    const b = g.warlocks[1]!;
+    g.phase = "shop"; setMode(g, 0, "gravity", "b"); g.phase = "fight";
+    g.zones.push({ id: 900, kind: "well", owner: 0, x: 5, y: 0, r: 3.2, dur: 2, t: 0 });
+    b.x = 12; b.y = 0;
+    step(g);
+    expect(b.silence).toBe(0);
   });
   it("is deterministic", () => {
     expect(strike("b").state).toBe(strike("b").state);

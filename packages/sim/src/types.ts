@@ -34,7 +34,7 @@ export interface Warlock {
   cd: Record<SpellId, number>;
   levels: Record<SpellId, number>;
   modes: Record<SpellId, SpellMode>;
-  shield: number; stun: number; immortal: number;
+  shield: number; stun: number; silence: number; immortal: number;
   lastHitBy: number; lastHitTick: number;
   facing: number;
   wins: number; kills: number;

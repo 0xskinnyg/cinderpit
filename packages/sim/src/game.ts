@@ -1,5 +1,5 @@
 import { emptyLevels, spellCooldown, spellDamage } from "./spellLevels.js";
-import { GHOST_DAMAGE_MUL, RECHARGE_REFUND, emptyModes } from "./spellModes.js";
+import { GHOST_DAMAGE_MUL, RECHARGE_REFUND, SILENCE_SECONDS, emptyModes } from "./spellModes.js";
 import {
   SPELLS,
   type Config, type Game, type Input, type Missile, type SpellDef, type SpellId, type Warlock, type Zone,
@@ -65,7 +65,7 @@ export function createGame(players: PlayerSpec[], cfg: Partial<Config> = {}): Ga
     g.warlocks.push({
       id: i, name: p.name, color: i % PLAYER_COLORS, bot: !!p.bot,
       x: 0, y: 0, vx: 0, vy: 0, dest: null, hp: c.maxHp, taken: 0, alive: true,
-      cd: emptyCd(), levels: emptyLevels(), modes: emptyModes(), shield: 0, stun: 0, immortal: 0, lastHitBy: -1, lastHitTick: -1000,
+      cd: emptyCd(), levels: emptyLevels(), modes: emptyModes(), shield: 0, stun: 0, silence: 0, immortal: 0, lastHitBy: -1, lastHitTick: -1000,
       facing: 0, wins: 0, kills: 0, gold: START_GOLD, items: [],
     });
   });
@@ -83,7 +83,7 @@ export function resetRound(g: Game): void {
     const a = (i / n) * Math.PI * 2 - Math.PI / 2;
     w.x = Math.cos(a) * r0 * 0.6; w.y = Math.sin(a) * r0 * 0.6;
     w.vx = 0; w.vy = 0; w.dest = null; w.hp = g.cfg.maxHp; w.taken = 0; w.alive = true;
-    w.cd = emptyCd(); w.shield = 0; w.stun = 0; w.immortal = 0;
+    w.cd = emptyCd(); w.shield = 0; w.stun = 0; w.silence = 0; w.immortal = 0;
     w.lastHitBy = -1; w.lastHitTick = -1000; w.facing = a + Math.PI;
   });
 }
@@ -129,7 +129,7 @@ function spawnZone(g: Game, z: Omit<Zone, "id" | "t">): void {
 }
 
 export function castSpell(g: Game, w: Warlock, spell: SpellId, tx: number, ty: number): boolean {
-  if (!w.alive || w.stun > 0 || g.phase !== "fight") return false;
+  if (!w.alive || w.stun > 0 || w.silence > 0 || g.phase !== "fight") return false;
   if (!(spell in SPELL_DEFS) || w.cd[spell] > 0) return false;
   if (!Number.isFinite(tx) || !Number.isFinite(ty)) return false;
   const def = SPELL_DEFS[spell];
@@ -241,14 +241,15 @@ function stepZones(g: Game): void {
   for (const z of g.zones) {
     z.t += dt;
     if (z.kind === "well") {
+      const silencing = g.warlocks.find((w) => w.id === z.owner)?.modes.gravity === "b";
       for (const t of g.warlocks) {
         if (!t.alive || t.id === z.owner) continue;
         const d = Math.hypot(z.x - t.x, z.y - t.y);
-        if (d < z.r) {
-          const [ux, uy] = nrm(z.x - t.x, z.y - t.y);
-          t.vx += ux * 9 * dt; t.vy += uy * 9 * dt;
-          damage(g, t, z.owner, 0.3 * dt, 0, 0, 0);
-        }
+        if (d >= z.r) continue;
+        if (silencing) { t.silence = SILENCE_SECONDS; continue; }
+        const [ux, uy] = nrm(z.x - t.x, z.y - t.y);
+        t.vx += ux * 9 * dt; t.vy += uy * 9 * dt;
+        damage(g, t, z.owner, 0.3 * dt, 0, 0, 0);
       }
       if (z.t < z.dur) keep.push(z);
       continue;
@@ -399,6 +400,7 @@ export function step(g: Game, inputs: Record<number, Input | undefined> = {}): G
     for (const s of SPELLS) w.cd[s] = Math.max(0, w.cd[s] - dt);
     w.shield = Math.max(0, w.shield - dt);
     w.stun = Math.max(0, w.stun - dt);
+    w.silence = Math.max(0, w.silence - dt);
     w.immortal = Math.max(0, w.immortal - dt);
   }
   stepMissiles(g);
