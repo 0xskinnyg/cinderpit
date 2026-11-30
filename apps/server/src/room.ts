@@ -26,9 +26,12 @@ export interface RoomOptions {
   reconnectGraceMs?: number;
   /** Pillars per round. Sent to clients in `start` so both sims match. Default ONLINE_PILLAR_COUNT. */
   pillarCount?: number;
+  /** Ice patches per round. Sent to clients in `start`. Default ONLINE_ICE_COUNT. */
+  iceCount?: number;
 }
 
 export const ONLINE_PILLAR_COUNT = 3;
+export const ONLINE_ICE_COUNT = 2;
 
 export const DEFAULT_RECONNECT_GRACE_MS = 30_000;
 
@@ -42,6 +45,7 @@ export class Room {
   readonly code: string;
   readonly reconnectGraceMs: number;
   readonly pillarCount: number;
+  readonly iceCount: number;
   game: Game | null = null;
   private members: Member[] = [];
   private hostId = -1;
@@ -60,6 +64,7 @@ export class Room {
     this.code = opts.code ?? "ROOM";
     this.reconnectGraceMs = opts.reconnectGraceMs ?? DEFAULT_RECONNECT_GRACE_MS;
     this.pillarCount = opts.pillarCount ?? ONLINE_PILLAR_COUNT;
+    this.iceCount = opts.iceCount ?? ONLINE_ICE_COUNT;
   }
 
   /** The finished match record, or null while the match is not over. */
@@ -215,9 +220,9 @@ export class Room {
     for (const m of this.members) seatOf[m.color] = m;
     let botNo = 0;
     const specs: PlayerSpec[] = seatOf.map((m) => (m ? { name: m.name } : { name: `Bot ${++botNo}`, bot: true }));
-    const g = createGame(specs, { seed: this.seed, pillarCount: this.pillarCount });
+    const g = createGame(specs, { seed: this.seed, pillarCount: this.pillarCount, iceCount: this.iceCount });
     this.game = g;
-    this.recorder = new MatchRecorder(this.seed, specs, { pillarCount: this.pillarCount });
+    this.recorder = new MatchRecorder(this.seed, specs, { pillarCount: this.pillarCount, iceCount: this.iceCount });
     for (const m of this.members) m.warlock = m.color;
     seatOf.forEach((m, i) => { if (!m) this.brains.set(i, createBrain(this.seed, i)); });
     const players: PlayerInfo[] = g.warlocks.map((w) => {
