@@ -5,7 +5,7 @@ const num = z.number().finite();
 const int = z.number().int().finite();
 const spell = z.enum(["fireball", "lightning", "meteor", "blink", "boomerang", "gravity", "reflect", "scourge"]);
 /** Must equal ITEM_IDS in @cinderpit/sim (checked by a test in apps/server). */
-export const ITEM_IDS_WIRE = ["armour", "boots", "ring"] as const;
+export const ITEM_IDS_WIRE = ["armour", "boots", "ring", "scourge"] as const;
 const item = z.enum(ITEM_IDS_WIRE);
 /** Must equal SPELL_MODES in @cinderpit/sim (checked by a test in apps/server). */
 export const SPELL_MODES_WIRE = ["a", "b"] as const;

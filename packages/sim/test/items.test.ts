@@ -28,6 +28,15 @@ describe("buy", () => {
     expect(buy(p, "ring")).toEqual({ ok: false, reason: "already_owned" });
     expect(p.gold).toBe(gold);
   });
+  it("sells the scourge ultimate once, for its cost", () => {
+    const p = { gold: 30, items: [] as any[] };
+    expect(buy(p, "scourge")).toEqual({ ok: true, gold: 30 - ITEM_DEFS.scourge.cost });
+    expect(p.items).toEqual(["scourge"]);
+    expect(buy(p, "scourge")).toEqual({ ok: false, reason: "already_owned" });
+    const poor = { gold: ITEM_DEFS.scourge.cost - 1, items: [] as any[] };
+    expect(buy(poor, "scourge")).toEqual({ ok: false, reason: "not_enough_gold" });
+    expect(poor.items).toEqual([]);
+  });
   it("rejects an unknown item", () => {
     const p = { gold: 50, items: [] as any[] };
     expect(buy(p, "sword")).toEqual({ ok: false, reason: "unknown_item" });

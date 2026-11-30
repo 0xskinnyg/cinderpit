@@ -95,7 +95,7 @@ function syncOnline(nowMs: number): void {
   if (match && st?.kind !== "countdown" && st?.kind !== "playing" && st?.kind !== "shop") dropMatch();
 }
 
-// Shop between rounds: keys 1-3 buy items, 4-7 flip a spell's mode. Modes reset when a match starts.
+// Shop between rounds: keys 1-4 buy items, 5-8 flip a spell's mode. Modes reset when a match starts.
 const shopScreen = new ShopScreen({
   send: (m) => { if (m.type === "buy") session?.dispatch({ type: "buy", item: m.item }); else if (m.type === "mode") session?.dispatch({ type: "mode", spell: m.spell, mode: m.mode }); },
 });
@@ -164,7 +164,7 @@ function onlineKey(e: KeyboardEvent): void {
   const digit = /^(Digit|Numpad)([1-9])$/.exec(e.code);
   if (f.state.kind === "shop" && digit) {
     const n = Number(digit[2]);
-    if (n <= 3) shopScreen.buy(n - 1); else shopScreen.chooseMode(n - 4);
+    if (n <= 4) shopScreen.buy(n - 1); else shopScreen.chooseMode(n - 5);
     return;
   }
   if (e.code === "Escape") leaveOnline();

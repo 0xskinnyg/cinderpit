@@ -5,9 +5,9 @@ import type { ClientMessage } from "@cinderpit/protocol";
 export interface ShopState { gold: number; items: readonly string[]; secondsLeft: number }
 export interface ShopRow { id: ItemId; cost: number; owned: boolean; affordable: boolean }
 
-export const SHOP_LABELS: Record<ItemId, string> = { armour: "ARMOUR", boots: "BOOTS", ring: "RING" };
+export const SHOP_LABELS: Record<ItemId, string> = { armour: "ARMOUR", boots: "BOOTS", ring: "RING", scourge: "SCOURGE" };
 export const SHOP_BLURBS: Record<ItemId, string> = {
-  armour: "take less damage", boots: "move faster", ring: "spells recharge faster",
+  armour: "take less damage", boots: "move faster", ring: "spells recharge faster", scourge: "ultimate on F",
 };
 
 /** One row per item in a stable order. A row is buyable only when not owned and affordable. */

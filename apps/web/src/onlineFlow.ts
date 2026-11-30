@@ -36,7 +36,7 @@ export interface Flow {
 export type FlowEvent =
   | { type: "action"; action: "quickplay" | "create" | "leave" | "start" | "countdownDone" | "shopDone" | "back" }
   | { type: "bet"; amountLamports: string }
-  | { type: "buy"; item: "armour" | "boots" | "ring" }
+  | { type: "buy"; item: "armour" | "boots" | "ring" | "scourge" }
   | { type: "mode"; spell: SpellId; mode: SpellMode }
   | { type: "join"; code: string }
   | { type: "message"; msg: ServerMessage }

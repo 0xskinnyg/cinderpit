@@ -55,7 +55,7 @@ export class ShopScreen {
     g.put(c0, m0, "MODES", HI);
     modeRows(this.modes).forEach((r, i) => {
       const a = r.mode === "a" ? `<${r.a}>` : r.a, b = r.mode === "b" ? `<${r.b}>` : r.b;
-      g.put(c0, m0 + 2 + i * 2, `[${i + 4}] ${r.spell.toUpperCase().padEnd(10)} ${a} / ${b}`, FG);
+      g.put(c0, m0 + 2 + i * 2, `[${i + 5}] ${r.spell.toUpperCase().padEnd(10)} ${a} / ${b}`, FG);
     });
   }
 }

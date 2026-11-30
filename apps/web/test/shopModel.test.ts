@@ -5,7 +5,7 @@ describe("shopModel", () => {
   it("flags affordable, unaffordable and owned items", () => {
     const rows = shopRows({ gold: 12, items: ["boots"], secondsLeft: 10 });
     expect(rows.map((r) => [r.id, r.cost, r.owned, r.affordable])).toEqual([
-      ["armour", 15, false, false], ["boots", 10, true, false], ["ring", 12, false, true],
+      ["armour", 15, false, false], ["boots", 10, true, false], ["ring", 12, false, true], ["scourge", 25, false, false],
     ]);
   });
   it("builds buy only for buyable slots", () => {
@@ -15,6 +15,11 @@ describe("shopModel", () => {
     expect(buyMessage(s, 1)).toBeNull();
     expect(buyMessage(s, 9)).toBeNull();
     expect(buyMessage(s, -1)).toBeNull();
+  });
+  it("builds a buy for the scourge slot only when affordable and not owned", () => {
+    expect(buyMessage({ gold: 25, items: [], secondsLeft: 10 }, 3)).toEqual({ type: "buy", item: "scourge" });
+    expect(buyMessage({ gold: 24, items: [], secondsLeft: 10 }, 3)).toBeNull();
+    expect(buyMessage({ gold: 99, items: ["scourge"], secondsLeft: 10 }, 3)).toBeNull();
   });
   it("formats the countdown, rounding up and clamping at zero", () => {
     expect(countdownText(12.2)).toBe("SHOP CLOSES IN 13s");
