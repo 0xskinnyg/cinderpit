@@ -412,11 +412,17 @@ describe("Room betting lobby", () => {
       expect(r.game!.warlocks[1]!.hp).toBe(100);
     });
 
-    it("two casts queued in one tick produce one cast", () => {
+    it("two different casts queued in one tick: only the last one takes effect", () => {
       const r = fighting();
       r.queueInput(1, 1, { cast: { spell: "scourge", x: 0, y: 0 } });
-      r.queueInput(1, 2, { cast: { spell: "scourge", x: 0, y: 0 } });
-      expect(scourgeCasts(tickOnce(r))).toBe(1);
+      r.queueInput(1, 2, { cast: { spell: "fireball", x: 5, y: 0 } });
+      const casts = (tickOnce(r).get(1) ?? [])
+        .flatMap((m) => (m.type === "events" ? m.events : []))
+        .filter((e) => e.type === "cast");
+      expect(casts).toHaveLength(1);
+      expect(casts[0]).toMatchObject({ type: "cast", spell: "fireball", by: 0 });
+      expect(r.game!.warlocks[0]!.cd.scourge).toBe(0);
+      expect(r.game!.warlocks[1]!.hp).toBe(100);
     });
 
     it("blocks a second cast while the sim cooldown runs", () => {
