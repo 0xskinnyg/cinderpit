@@ -1,5 +1,5 @@
 import { emptyLevels, spellCooldown, spellDamage } from "./spellLevels.js";
-import { GHOST_DAMAGE_MUL, HOOK_PULL, RECHARGE_REFUND, SILENCE_SECONDS, emptyModes } from "./spellModes.js";
+import { GHOST_DAMAGE_MUL, HOOK_PULL, RECHARGE_REFUND, SILENCE_SECONDS, botModes, emptyModes } from "./spellModes.js";
 import {
   SPELLS,
   type Config, type Game, type Input, type Missile, type SpellDef, type SpellId, type Warlock, type Zone,
@@ -65,7 +65,7 @@ export function createGame(players: PlayerSpec[], cfg: Partial<Config> = {}): Ga
     g.warlocks.push({
       id: i, name: p.name, color: i % PLAYER_COLORS, bot: !!p.bot,
       x: 0, y: 0, vx: 0, vy: 0, dest: null, hp: c.maxHp, taken: 0, alive: true,
-      cd: emptyCd(), levels: emptyLevels(), modes: emptyModes(), shield: 0, stun: 0, silence: 0, immortal: 0, lastHitBy: -1, lastHitTick: -1000,
+      cd: emptyCd(), levels: emptyLevels(), modes: p.bot ? botModes(c.seed, i) : emptyModes(), shield: 0, stun: 0, silence: 0, immortal: 0, lastHitBy: -1, lastHitTick: -1000,
       facing: 0, wins: 0, kills: 0, gold: START_GOLD, items: [],
     });
   });

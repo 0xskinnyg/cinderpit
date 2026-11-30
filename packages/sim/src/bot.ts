@@ -63,10 +63,12 @@ export function botInput(g: Game, id: number, b: Brain): Input {
   // 4. cast
   const roll = b.rng.next();
   const lx = tgt.x + tgt.vx * 0.5, ly = tgt.y + tgt.vy * 0.5;
-  if (ready(me, "lightning") && dist < SPELL_DEFS.lightning.range && roll < 0.5) out.cast = { spell: "lightning", x: lx, y: ly };
+  // modes: Ghost lightning and Recharge boomerang are cast more eagerly; Silence gravity also works one-on-one
+  const ghost = me.modes.lightning === "b", recharge = me.modes.boomerang === "b", silence = me.modes.gravity === "b";
+  if (ready(me, "lightning") && dist < SPELL_DEFS.lightning.range && roll < (ghost ? 0.6 : 0.5)) out.cast = { spell: "lightning", x: lx, y: ly };
   else if (ready(me, "meteor") && dist < SPELL_DEFS.meteor.range && roll < 0.6) out.cast = { spell: "meteor", x: lx + tgt.vx * 0.3, y: ly + tgt.vy * 0.3 };
-  else if (ready(me, "boomerang") && dist < 11 && roll < 0.7) out.cast = { spell: "boomerang", x: ax, y: ay };
-  else if (ready(me, "gravity") && dist < 11 && foes.length > 1 && roll < 0.8) out.cast = { spell: "gravity", x: tgt.x, y: tgt.y };
+  else if (ready(me, "boomerang") && dist < 11 && roll < (recharge ? 0.85 : 0.7)) out.cast = { spell: "boomerang", x: ax, y: ay };
+  else if (ready(me, "gravity") && dist < 11 && (foes.length > 1 || silence) && roll < (silence ? 0.9 : 0.8)) out.cast = { spell: "gravity", x: tgt.x, y: tgt.y };
   else if (ready(me, "fireball") && dist < 16) out.cast = { spell: "fireball", x: ax, y: ay };
 
   // 5. move: keep a mid distance, strafe, stay inside the safe ring

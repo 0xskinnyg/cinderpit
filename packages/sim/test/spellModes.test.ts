@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOOK_PULL, RECHARGE_REFUND, SILENCE_SECONDS, castSpell, createGame, setMode, step, type Game, type SpellMode } from "../src/index.js";
+import { HOOK_PULL, RECHARGE_REFUND, SILENCE_SECONDS, botInput, castSpell, createBrain, createGame, setMode, step, type Game, type Input, type SpellMode } from "../src/index.js";
 
 function countdown(): Game {
   return createGame([{ name: "a" }, { name: "b" }], { cooldownScale: 1 });
@@ -170,5 +170,39 @@ describe("spell modes", () => {
   it("is deterministic", () => {
     expect(strike("b").state).toBe(strike("b").state);
     expect(strike("a").state).toBe(strike("a").state);
+  });
+});
+
+describe("bot spell modes", () => {
+  const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
+  const picks = (seed: number): string => {
+    const g = createGame([{ name: "a", bot: true }, { name: "b", bot: true }, { name: "c" }], { seed });
+    return JSON.stringify(g.warlocks.map((w) => w.modes));
+  };
+  it("gives bots a valid mode for every pair and leaves humans on mode a", () => {
+    const g = createGame([{ name: "a", bot: true }, { name: "b" }], { seed: 3 });
+    for (const s of ["lightning", "boomerang", "gravity", "fireball"] as const) expect(["a", "b"]).toContain(g.warlocks[0]!.modes[s]);
+    for (const m of Object.values(g.warlocks[1]!.modes)) expect(m).toBe("a");
+  });
+  it("is deterministic per seed and varies across seeds", () => {
+    for (const s of SEEDS) expect(picks(s)).toBe(picks(s));
+    expect(new Set(SEEDS.map(picks)).size).toBeGreaterThan(1);
+  });
+  it("fights without throwing under every mode choice", () => {
+    for (const mode of ["a", "b"] as const) {
+      const g = createGame([{ name: "a", bot: true }, { name: "b", bot: true }], { seed: 9 });
+      for (const w of g.warlocks) for (const k of Object.keys(w.modes)) w.modes[k as keyof typeof w.modes] = mode;
+      const brains = g.warlocks.map((w) => createBrain(9, w.id, 2));
+      for (let i = 0; i < 1500 && g.matchWinner < 0; i++) {
+        const inputs: Record<number, Input> = {};
+        for (const w of g.warlocks) inputs[w.id] = botInput(g, w.id, brains[w.id]!);
+        step(g, inputs);
+      }
+      expect(g.tick).toBeGreaterThan(100);
+    }
+  });
+  it("still rejects an unknown mode", () => {
+    const g = countdown();
+    expect(setMode(g, 0, "lightning", "c" as SpellMode)).toBe(false);
   });
 });
