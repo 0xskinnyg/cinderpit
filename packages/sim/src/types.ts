@@ -22,7 +22,12 @@ export interface Config {
   cooldownScale: number;
   countdown: number;
   winsToMatch: number;
+  /** Static pillars per round, placed from the seed. 0 disables them. */
+  pillarCount: number;
+  pillarRadius: number;
 }
+
+export interface Pillar { x: number; y: number; r: number }
 
 export interface SpellDef { key: string; cd: number; range: number }
 
@@ -85,6 +90,8 @@ export interface Game {
   warlocks: Warlock[];
   missiles: Missile[];
   zones: Zone[];
+  /** Fixed for the round and derived from seed + round, so they are not in the snapshot. */
+  pillars: Pillar[];
   events: GameEvent[];
 }
 

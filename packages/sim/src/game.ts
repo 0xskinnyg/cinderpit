@@ -1,8 +1,9 @@
+import { Rng } from "./rng.js";
 import { emptyLevels, spellCooldown, spellDamage } from "./spellLevels.js";
 import { GHOST_DAMAGE_MUL, HOOK_PULL, RECHARGE_REFUND, SILENCE_SECONDS, botModes, emptyModes } from "./spellModes.js";
 import {
   SPELLS,
-  type Config, type Game, type Input, type Missile, type SpellDef, type SpellId, type Warlock, type Zone,
+  type Config, type Game, type Input, type Missile, type Pillar, type SpellDef, type SpellId, type Warlock, type Zone,
 } from "./types.js";
 import {
   ARMOUR_DAMAGE_MUL, BOOTS_SPEED_MUL, GOLD_PER_ROUND, ITEM_IDS, RING_COOLDOWN_MUL, SHOP_FIRST_SECONDS, SHOP_NEXT_SECONDS,
@@ -35,6 +36,8 @@ export const DEFAULT_CONFIG: Config = {
   cooldownScale: 0.6,
   countdown: 3,
   winsToMatch: 3,
+  pillarCount: 0,
+  pillarRadius: 0.8,
 };
 
 export const PLAYER_COLORS = 8;
@@ -64,7 +67,7 @@ export function createGame(players: PlayerSpec[], cfg: Partial<Config> = {}): Ga
     winner: -1, matchWinner: -1,
     radius: startRadius(players.length), target: startRadius(players.length),
     shrinkT: 0, warned: false, startPlayers: players.length, nextId: 1,
-    warlocks: [], missiles: [], zones: [], events: [],
+    warlocks: [], missiles: [], zones: [], pillars: [], events: [],
   };
   players.forEach((p, i) => {
     g.warlocks.push({
@@ -78,11 +81,26 @@ export function createGame(players: PlayerSpec[], cfg: Partial<Config> = {}): Ga
   return g;
 }
 
+/** Pillars sit on a ring well inside the spawn ring, evenly spread from a seeded start angle. Uses its own Rng, so g.rng is untouched. */
+export function placePillars(seed: number, round: number, count: number, radius: number, arenaRadius: number): Pillar[] {
+  const out: Pillar[] = [];
+  if (count <= 0) return out;
+  const rng = new Rng((seed + Math.imul(round, 0x9e3779b1)) >>> 0);
+  const a0 = rng.range(0, Math.PI * 2);
+  for (let i = 0; i < count; i++) {
+    const a = a0 + (i / count) * Math.PI * 2;
+    const d = arenaRadius * rng.range(0.2, 0.4);
+    out.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, r: radius });
+  }
+  return out;
+}
+
 export function resetRound(g: Game): void {
   const n = g.warlocks.length;
   const r0 = startRadius(g.startPlayers);
   g.radius = r0; g.target = r0; g.shrinkT = 0; g.warned = false;
   g.missiles = []; g.zones = []; g.winner = -1;
+  g.pillars = placePillars(g.cfg.seed, g.round, g.cfg.pillarCount, g.cfg.pillarRadius, r0);
   g.phase = "countdown"; g.phaseT = 0;
   g.warlocks.forEach((w, i) => {
     const a = (i / n) * Math.PI * 2 - Math.PI / 2;
@@ -225,6 +243,8 @@ function stepMissiles(g: Game): void {
       if (d < z.r) { const [ux, uy] = nrm(z.x - m.x, z.y - m.y); m.vx += ux * 14 * dt; m.vy += uy * 14 * dt; }
     }
     m.x += m.vx * dt; m.y += m.vy * dt;
+    // pillars stop fireballs and boomerangs; orbs (gravity) and lightning (from the sky) pass over
+    if (m.kind !== "orb" && g.pillars.some((p) => Math.hypot(p.x - m.x, p.y - m.y) < p.r)) continue;
     if (m.kind === "orb" && Math.hypot(m.tx - m.x, m.ty - m.y) < 0.35) {
       spawnZone(g, { kind: "well", owner: m.owner, x: m.tx, y: m.ty, r: 3.2, dur: 2.4 });
       continue;
@@ -329,6 +349,17 @@ function stepMotion(g: Game): void {
         const push = (bodyRadius * 2 - d) / 2;
         p.x -= ux * push; p.y -= uy * push; q.x += ux * push; q.y += uy * push;
       }
+    }
+  }
+  for (const w of a) {
+    for (const p of g.pillars) {
+      const d = Math.hypot(w.x - p.x, w.y - p.y);
+      const min = p.r + bodyRadius;
+      if (d >= min) continue;
+      const [ux, uy] = d > 1e-9 ? [(w.x - p.x) / d, (w.y - p.y) / d] : [1, 0];
+      w.x = p.x + ux * min; w.y = p.y + uy * min;
+      const vn = w.vx * ux + w.vy * uy;
+      if (vn < 0) { w.vx -= vn * ux; w.vy -= vn * uy; }
     }
   }
 }
