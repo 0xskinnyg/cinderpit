@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { botInput, createBrain, createGame, segmentBlocked, step, type Game } from "../src/index.js";
+import { botInput, createBrain, createGame, pathClear, segmentBlocked, step, type Game } from "../src/index.js";
 
 const pillar = { x: 0, y: 0, r: 1 };
 
@@ -66,22 +66,48 @@ describe("bot and pillars", () => {
   });
   it("steps to a spot with a clear shot when a pillar blocks the target", () => {
     const g = duel([pillar]);
-    const me = g.warlocks[0]!, tgt = g.warlocks[1]!;
-    let seen = 0;
+    const tgt = g.warlocks[1]!;
     for (let seed = 1; seed <= 30; seed++) {
       const m = botInput(g, g.warlocks[0]!.id, createBrain(seed, g.warlocks[0]!.id, 2)).move!;
-      if (!segmentBlocked(g.pillars, m.x, m.y, tgt.x, tgt.y, 0.2)) seen++;
-      expect(Number.isFinite(m.x) && Number.isFinite(m.y) && me).toBeTruthy();
+      expect(segmentBlocked(g.pillars, m.x, m.y, tgt.x, tgt.y, 0.2)).toBe(false);
     }
-    expect(seen).toBeGreaterThan(0);
+  });
+  it("can still move away from and along a pillar it touches, but not into it", () => {
+    const g = duel([{ x: 0, y: 0, r: 1 }]);
+    const me = g.warlocks[0]!;
+    const touch = 1 + g.cfg.bodyRadius;
+    me.x = -touch; me.y = 0;
+    g.warlocks[1]!.x = 0; g.warlocks[1]!.y = 8;
+    for (let seed = 1; seed <= 30; seed++) {
+      const m = botInput(g, me.id, createBrain(seed, me.id, 2)).move!;
+      expect(m.x === me.x && m.y === me.y).toBe(false);
+      expect(pathClear(g.pillars, me.x, me.y, m.x, m.y, g.cfg.bodyRadius)).toBe(true);
+      expect(segmentBlocked(g.pillars, me.x, me.y, m.x, m.y, 0)).toBe(false);
+    }
+  });
+  it("pathClear allows leaving and tangents but blocks heading in", () => {
+    const touch = 1 + 0.45;
+    expect(pathClear([pillar], -touch, 0, -touch - 2, 0, 0.45)).toBe(true);
+    expect(pathClear([pillar], -touch, 0, -touch, 2, 0.45)).toBe(true);
+    expect(pathClear([pillar], -touch, 0, 0, 0, 0.45)).toBe(false);
+    expect(pathClear([pillar], -5, 0, 5, 0, 0.45)).toBe(false);
+    expect(pathClear([pillar], -5, 3, 5, 3, 0.45)).toBe(true);
   });
   it("stands still when every route is blocked", () => {
-    const g = duel([{ x: -6, y: 0, r: 4 }]);
+    const g = duel([]);
     const me = g.warlocks[0]!;
-    me.x = -6; me.y = 0;
-    g.pillars = [{ x: -6, y: 0, r: 0.5 }];
-    const m = botInput(g, g.warlocks[0]!.id, createBrain(1, g.warlocks[0]!.id, 2)).move!;
-    expect(Number.isFinite(m.x)).toBe(true);
+    me.x = 0; me.y = 0;
+    g.warlocks[1]!.x = 9; g.warlocks[1]!.y = 0;
+    // a ring of pillars closes in on the bot from every side: any step of 2-2.5 units crosses one
+    g.pillars = [];
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      g.pillars.push({ x: Math.cos(a) * 1.9, y: Math.sin(a) * 1.9, r: 0.9 });
+    }
+    for (let seed = 1; seed <= 30; seed++) {
+      const m = botInput(g, me.id, createBrain(seed, me.id, 2)).move!;
+      expect(m).toEqual({ x: me.x, y: me.y });
+    }
   });
   it("two live matches with the same seed stay identical, and bots keep out of pillars", () => {
     const run = () => {

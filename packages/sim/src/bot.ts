@@ -40,6 +40,19 @@ export function segmentBlocked(pillars: Pillar[], x0: number, y0: number, x1: nu
   return false;
 }
 
+/**
+ * Can a body walk the straight path to (x1,y1) without entering a pillar (clearance `margin`)? A pillar the body already
+ * touches or overlaps by the margin does not block a path that leads away from it or along it, so a bot pressed against
+ * a pillar can still leave; only a path that heads into it is blocked.
+ */
+export function pathClear(pillars: Pillar[], x0: number, y0: number, x1: number, y1: number, margin: number): boolean {
+  const near = pillars.filter((p) => Math.hypot(p.x - x0, p.y - y0) < p.r + margin - 1e-9);
+  const far = pillars.filter((p) => !near.includes(p));
+  if (segmentBlocked(far, x0, y0, x1, y1, margin)) return false;
+  // distance to a pillar centre is convex along the path, so a non-negative slope at the start means it never shrinks
+  return near.every((p) => (x1 - x0) * (x0 - p.x) + (y1 - y0) * (y0 - p.y) >= -1e-9);
+}
+
 /** Fireballs and boomerangs stop at pillars; this is the clearance a missile needs on its way to the aim point. */
 const SHOT_MARGIN = 0.2;
 
@@ -125,7 +138,7 @@ export function botInput(g: Game, id: number, b: Brain): Input {
   let { x: mx, y: my } = aim(want, b.strafe);
   if (g.pillars.length > 0) {
     // Do not walk into a pillar, and when a pillar blocks our shot at the target, step to where we can see it.
-    const clearPath = (c: Vec): boolean => !segmentBlocked(g.pillars, me.x, me.y, c.x, c.y, g.cfg.bodyRadius);
+    const clearPath = (c: Vec): boolean => pathClear(g.pillars, me.x, me.y, c.x, c.y, g.cfg.bodyRadius);
     const seesTarget = (c: Vec): boolean => !segmentBlocked(g.pillars, c.x, c.y, tgt.x, tgt.y, SHOT_MARGIN);
     const cands = [[want, b.strafe], [want, -b.strafe], [0, b.strafe], [0, -b.strafe], [1, b.strafe], [1, -b.strafe], [-1, b.strafe], [-1, -b.strafe]]
       .map(([wv, sv]) => aim(wv!, sv!)).filter(clearPath);
