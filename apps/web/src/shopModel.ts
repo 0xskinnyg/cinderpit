@@ -1,5 +1,5 @@
 // Pure shop model: turns the server's `shop` message into what the screen shows, and builds `buy`.
-import { ITEM_DEFS, ITEM_IDS, type ItemId } from "@cinderpit/sim";
+import { ITEM_DEFS, ITEM_IDS, MODE_DEFS, SPELLS, type ItemId, type SpellId, type SpellMode } from "@cinderpit/sim";
 import type { ClientMessage } from "@cinderpit/protocol";
 
 export interface ShopState { gold: number; items: readonly string[]; secondsLeft: number }
@@ -36,4 +36,22 @@ export function buyMessage(s: ShopState, index: number): ClientMessage | null {
 export function goldLine(gold: number, items: readonly string[]): string {
   const owned = items.length ? items.map((i) => SHOP_LABELS[i as ItemId] ?? i.toUpperCase()).join(" ") : "no items";
   return `GOLD ${gold}  ${owned}`;
+}
+
+export interface ModeRow { spell: SpellId; mode: SpellMode; a: string; b: string }
+
+/** One row per spell that has a second mode, in SPELLS order, with the current mode and both labels. */
+export function modeRows(modes: Partial<Record<SpellId, SpellMode>>): ModeRow[] {
+  const rows: ModeRow[] = [];
+  for (const spell of SPELLS) {
+    const d = MODE_DEFS[spell];
+    if (d) rows.push({ spell, mode: modes[spell] === "b" ? "b" : "a", a: d.a.name, b: d.b.name });
+  }
+  return rows;
+}
+
+/** The `mode` message choosing `mode` for `spell`, or null for a spell without modes or a mode already chosen. */
+export function modeMessage(modes: Partial<Record<SpellId, SpellMode>>, spell: string, mode: SpellMode): ClientMessage | null {
+  const row = modeRows(modes).find((r) => r.spell === spell);
+  return row && row.mode !== mode ? { type: "mode", spell: row.spell, mode } : null;
 }

@@ -44,3 +44,28 @@ describe("ShopScreen", () => {
     expect(sent).toEqual([{ type: "buy", item: "ring" }]);
   });
 });
+
+describe("ShopScreen modes", () => {
+  it("sends a mode flip only while the shop is open and tracks it", () => {
+    const { s, sent } = setup();
+    expect(s.chooseMode(1)).toBe(false);
+    s.setState({ gold: 0, items: [], secondsLeft: 9 });
+    expect(s.chooseMode(1)).toBe(true);
+    expect(sent).toEqual([{ type: "mode", spell: "lightning", mode: "b" }]);
+    expect(s.chooseMode(1)).toBe(true);
+    expect(sent[1]).toEqual({ type: "mode", spell: "lightning", mode: "a" });
+    expect(s.chooseMode(9)).toBe(false);
+    s.hide();
+    expect(s.chooseMode(0)).toBe(false);
+    expect(sent).toHaveLength(2);
+  });
+  it("draws the MODES section with the current mode marked", () => {
+    const { s } = setup();
+    s.setState({ gold: 0, items: [], secondsLeft: 9 });
+    s.chooseMode(1);
+    const l = lines(s);
+    expect(l).toContain("MODES");
+    expect(l.some((x) => x.includes("LIGHTNING") && x.includes("Strike / <Ghost>"))).toBe(true);
+    expect(l.some((x) => x.includes("[4] FIREBALL") && x.includes("<Link> / Hook"))).toBe(true);
+  });
+});

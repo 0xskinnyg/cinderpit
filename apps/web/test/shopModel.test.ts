@@ -30,3 +30,21 @@ describe("shopModel", () => {
     expect(goldLine(5, ["armour", "ring"])).toBe("GOLD 5  ARMOUR RING");
   });
 });
+
+describe("mode rows", () => {
+  it("lists mode spells in order with current mode and labels", async () => {
+    const { modeRows } = await import("../src/shopModel");
+    const rows = modeRows({ gravity: "b" });
+    expect(rows.map((r) => r.spell)).toEqual(["fireball", "lightning", "boomerang", "gravity"]);
+    expect(rows.find((r) => r.spell === "gravity")).toEqual({ spell: "gravity", mode: "b", a: "Entangle", b: "Silence" });
+    expect(rows[1]).toMatchObject({ mode: "a", a: "Strike", b: "Ghost" });
+  });
+  it("builds a mode message, null for unknown spell or same mode", async () => {
+    const { modeMessage } = await import("../src/shopModel");
+    expect(modeMessage({}, "lightning", "b")).toEqual({ type: "mode", spell: "lightning", mode: "b" });
+    expect(modeMessage({}, "lightning", "a")).toBeNull();
+    expect(modeMessage({ lightning: "b" }, "lightning", "b")).toBeNull();
+    expect(modeMessage({}, "meteor", "b")).toBeNull();
+    expect(modeMessage({}, "nope", "b")).toBeNull();
+  });
+});
