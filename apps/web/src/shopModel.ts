@@ -50,6 +50,13 @@ export function modeRows(modes: Partial<Record<SpellId, SpellMode>>): ModeRow[] 
   return rows;
 }
 
+/** HUD name for a spell: the active mode's name if the spell has modes, else `baseName`; cut to `maxLen` if given. */
+export function spellLabel(spell: SpellId, modes: Partial<Record<SpellId, SpellMode>>, baseName: string, maxLen = Infinity): string {
+  const row = modeRows(modes).find((r) => r.spell === spell);
+  const name = row ? (row.mode === "b" ? row.b : row.a) : baseName;
+  return name.slice(0, Math.max(0, maxLen));
+}
+
 /** The `mode` message choosing `mode` for `spell`, or null for a spell without modes or a mode already chosen. */
 export function modeMessage(modes: Partial<Record<SpellId, SpellMode>>, spell: string, mode: SpellMode): ClientMessage | null {
   const row = modeRows(modes).find((r) => r.spell === spell);
