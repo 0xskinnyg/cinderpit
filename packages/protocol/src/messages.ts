@@ -3,7 +3,7 @@ import { z } from "zod";
 // z.number() already rejects NaN; .finite() also rejects Infinity.
 const num = z.number().finite();
 const int = z.number().int().finite();
-const spell = z.enum(["fireball", "lightning", "meteor", "blink", "boomerang", "gravity", "reflect"]);
+const spell = z.enum(["fireball", "lightning", "meteor", "blink", "boomerang", "gravity", "reflect", "scourge"]);
 /** Must equal ITEM_IDS in @cinderpit/sim (checked by a test in apps/server). */
 export const ITEM_IDS_WIRE = ["armour", "boots", "ring"] as const;
 const item = z.enum(ITEM_IDS_WIRE);

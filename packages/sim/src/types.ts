@@ -1,6 +1,6 @@
 import type { ItemId } from "./items.js";
 
-export const SPELLS = ["fireball", "lightning", "meteor", "blink", "boomerang", "gravity", "reflect"] as const;
+export const SPELLS = ["fireball", "lightning", "meteor", "blink", "boomerang", "gravity", "reflect", "scourge"] as const;
 export type SpellId = (typeof SPELLS)[number];
 
 export interface Vec { x: number; y: number }

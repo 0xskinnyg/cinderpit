@@ -12,9 +12,9 @@ export interface Screen {
   big(text: string, row: number, scale: number, color: string): void;
 }
 
-const SPELL_NAMES: Record<string, string> = {
+export const SPELL_NAMES: Record<string, string> = {
   fireball: "FIREBALL", lightning: "LIGHTNING", meteor: "METEOR", blink: "BLINK",
-  boomerang: "BOOMERANG", gravity: "DARK MATTER", reflect: "REFLECT",
+  boomerang: "BOOMERANG", gravity: "DARK MATTER", reflect: "REFLECT", scourge: "SCOURGE",
 };
 
 const bar = (frac: number, n: number, on = "#", off = "-") => {
@@ -33,11 +33,14 @@ export function drawBoard(s: Screen, g: Game, me: number): void {
   });
 }
 
+/** Width of one spell slot in the spell bar. SPELLS.length * SPELL_SLOT must fit in COLS. */
+export const SPELL_SLOT = 16;
+
 export function drawSpells(s: Screen, g: Game, me: number): void {
   const w = g.warlocks.find((v) => v.id === me);
   if (!w) return;
   s.put(2, ROWS - 6, goldLine(w.gold, w.items), "#ffd24a");
-  const slot = 18, x0 = Math.floor((COLS - SPELLS.length * slot) / 2);
+  const slot = SPELL_SLOT, x0 = Math.floor((COLS - SPELLS.length * slot) / 2);
   s.plate(x0 - 1, ROWS - 5, SPELLS.length * slot + 2, 4, 0.6);
   SPELLS.forEach((sp, i) => {
     const d = SPELL_DEFS[sp];
@@ -46,7 +49,7 @@ export function drawSpells(s: Screen, g: Game, me: number): void {
     const col = ready ? "#ffe9a8" : "#8a7a68";
     s.put(x0 + i * slot, ROWS - 4, `[${d.key}] ${spellLabel(sp, w.modes, SPELL_NAMES[sp]!, slot - 5)}`, col);
     s.put(x0 + i * slot, ROWS - 3, bar(1 - left / total, 12, "=", "."), ready ? "#ff9a3c" : "#6d5648");
-    if (!ready) s.put(x0 + i * slot + 13, ROWS - 3, left.toFixed(1), "#b8a090");
+    if (!ready) s.put(x0 + i * slot + 12, ROWS - 3, left.toFixed(1), "#b8a090");
   });
 }
 
