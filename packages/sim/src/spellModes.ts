@@ -11,11 +11,19 @@ export interface ModeDef { name: string; desc: string }
  * - lightning b "Ghost": the bolt passes through fireballs (does not detonate them) and hits 20% harder.
  * - boomerang a "Bounce": the existing behaviour.
  * - boomerang b "Recharge": when the boomerang returns to its owner, RECHARGE_REFUND seconds come off its cooldown.
+ * - gravity (dark matter) a "Entangle": the existing behaviour, the well pulls and wears down foes inside it.
+ * - gravity b "Silence": the well does not pull or hurt; foes inside it cannot cast, for SILENCE_SECONDS after they
+ *   last touched it. Missiles are still bent by the well.
+ * SPEC names no Entangle/Silence spell, so the pair is attached to gravity.
  */
 export const MODE_DEFS: Partial<Record<SpellId, Record<SpellMode, ModeDef>>> = {
   boomerang: {
     a: { name: "Bounce", desc: "Flies out and bounces back to you." },
     b: { name: "Recharge", desc: "Catching it returns 8s of cooldown." },
+  },
+  gravity: {
+    a: { name: "Entangle", desc: "Pulls foes and missiles in and wears foes down." },
+    b: { name: "Silence", desc: "Foes in the well cannot cast." },
   },
   lightning: {
     a: { name: "Strike", desc: "Detonates fireballs caught in the zone." },
@@ -26,6 +34,9 @@ export const MODE_DEFS: Partial<Record<SpellId, Record<SpellMode, ModeDef>>> = {
 export const GHOST_DAMAGE_MUL = 1.2;
 /** Seconds taken off the boomerang cooldown when a Recharge boomerang is caught. */
 export const RECHARGE_REFUND = 8;
+
+/** Seconds a warlock stays silenced after last being inside a Silence well. */
+export const SILENCE_SECONDS = 1.5;
 
 export function emptyModes(): Record<SpellId, SpellMode> {
   const m = {} as Record<SpellId, SpellMode>;
