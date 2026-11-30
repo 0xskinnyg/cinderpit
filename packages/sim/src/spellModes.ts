@@ -9,8 +9,14 @@ export interface ModeDef { name: string; desc: string }
  * and ignore "b" until their pair is added. The semantics below are a design choice (SPEC does not define them):
  * - lightning a "Strike": the existing behaviour.
  * - lightning b "Ghost": the bolt passes through fireballs (does not detonate them) and hits 20% harder.
+ * - boomerang a "Bounce": the existing behaviour.
+ * - boomerang b "Recharge": when the boomerang returns to its owner, RECHARGE_REFUND seconds come off its cooldown.
  */
 export const MODE_DEFS: Partial<Record<SpellId, Record<SpellMode, ModeDef>>> = {
+  boomerang: {
+    a: { name: "Bounce", desc: "Flies out and bounces back to you." },
+    b: { name: "Recharge", desc: "Catching it returns 8s of cooldown." },
+  },
   lightning: {
     a: { name: "Strike", desc: "Detonates fireballs caught in the zone." },
     b: { name: "Ghost", desc: "Passes through fireballs and hits 20% harder." },
@@ -18,6 +24,8 @@ export const MODE_DEFS: Partial<Record<SpellId, Record<SpellMode, ModeDef>>> = {
 };
 
 export const GHOST_DAMAGE_MUL = 1.2;
+/** Seconds taken off the boomerang cooldown when a Recharge boomerang is caught. */
+export const RECHARGE_REFUND = 8;
 
 export function emptyModes(): Record<SpellId, SpellMode> {
   const m = {} as Record<SpellId, SpellMode>;
