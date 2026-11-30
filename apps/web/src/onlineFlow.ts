@@ -1,6 +1,7 @@
 // Pure online flow state machine. It consumes NetClient events (messages, status, ping) and UI
 // actions, and returns the next state plus messages to send. No DOM, no I/O.
 import type { ClientMessage, ServerMessage } from "@cinderpit/protocol";
+import type { SpellId, SpellMode } from "@cinderpit/sim";
 
 type PlayerInfo = Extract<ServerMessage, { type: "lobby" }>["players"][number];
 type StartMsg = Extract<ServerMessage, { type: "start" }>;
@@ -36,6 +37,7 @@ export type FlowEvent =
   | { type: "action"; action: "quickplay" | "create" | "leave" | "start" | "countdownDone" | "shopDone" | "back" }
   | { type: "bet"; amountLamports: string }
   | { type: "buy"; item: "armour" | "boots" | "ring" }
+  | { type: "mode"; spell: SpellId; mode: SpellMode }
   | { type: "join"; code: string }
   | { type: "message"; msg: ServerMessage }
   | { type: "status"; status: NetStatus }
@@ -89,6 +91,7 @@ export function reduce(f: Flow, ev: FlowEvent): FlowResult {
     }
     case "bet": return s.kind === "lobby" ? res(f, { send: [{ type: "bet", amountLamports: ev.amountLamports } as ClientMessage] }) : res(f);
     case "buy": return s.kind === "shop" ? res(f, { send: [{ type: "buy", item: ev.item }] }) : res(f);
+    case "mode": return s.kind === "shop" ? res(f, { send: [{ type: "mode", spell: ev.spell, mode: ev.mode }] }) : res(f);
     case "action": return onAction(f, ev.action);
     case "message": return onMessage(f, ev.msg);
   }

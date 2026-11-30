@@ -1,4 +1,5 @@
 import type { ServerMessage } from "@cinderpit/protocol";
+import { ShopScreen } from "./shopScreen.js";
 import { asciify, warlockCells, type Cells } from "@cinderpit/render";
 import { botInput, createBrain, createGame, step, SPELL_DEFS, SPELLS, type Brain, type Game, type Input, type SpellId } from "@cinderpit/sim";
 import { Fx, PALETTE } from "./fx.js";
@@ -91,8 +92,14 @@ function syncOnline(nowMs: number): void {
     countdownStartedAt ??= nowMs;
     if (secondsLeft(countdownStartedAt, nowMs) === 0) session?.dispatch({ type: "action", action: "countdownDone" });
   } else countdownStartedAt = null;
+  if (st?.kind === "shop") shopScreen.setState({ gold: st.gold, items: st.items, secondsLeft: st.secondsLeft }); else shopScreen.hide();
   if (match && st?.kind !== "countdown" && st?.kind !== "playing" && st?.kind !== "shop") dropMatch();
 }
+
+// Shop between rounds: keys 1-3 buy items, 4-7 flip a spell's mode. Modes reset when a match starts.
+const shopScreen = new ShopScreen({
+  send: (m) => { if (m.type === "buy") session?.dispatch({ type: "buy", item: m.item }); else if (m.type === "mode") session?.dispatch({ type: "mode", spell: m.spell, mode: m.mode }); },
+});
 
 function openOnline(): void {
   const r = resolveServerUrl({ envUrl: import.meta.env.VITE_SERVER_URL as string | undefined, location });
@@ -107,7 +114,7 @@ function leaveOnline(): void { session?.dispatch({ type: "action", action: "leav
 // The live online match, from `start` until the match ends or we leave. Snapshots feed it as they arrive.
 let match: OnlineMatch | null = null;
 function onServerMessage(msg: ServerMessage): void {
-  if (msg.type === "start") { const id = session?.flow.playerId; if (id != null) match = new OnlineMatch(msg, id); }
+  if (msg.type === "start") { shopScreen.modes = {}; const id = session?.flow.playerId; if (id != null) match = new OnlineMatch(msg, id); }
   else if (msg.type === "snap") match?.onSnap(msg, performance.now());
   else if (msg.type === "events" && match) fx.events(match.game, msg.events);
 }
@@ -153,6 +160,12 @@ function onlineKey(e: KeyboardEvent): void {
     else if (a.type === "select") lobby.select(a.index);
     else if (a.type === "confirm") void lobby.confirm();
     else session.dispatch({ type: "action", action: "start" });
+    return;
+  }
+  const digit = /^(Digit|Numpad)([1-9])$/.exec(e.code);
+  if (f.state.kind === "shop" && digit) {
+    const n = Number(digit[2]);
+    if (n <= 3) shopScreen.buy(n - 1); else shopScreen.chooseMode(n - 4);
     return;
   }
   if (e.code === "Escape") leaveOnline();
@@ -372,6 +385,8 @@ function render(t: number): void {
     if (match && f && inMatch()) {
       drawBoard(screen, game, me); drawTop(screen, game); drawSpells(screen, game, me); drawBanner(screen, game, me);
       matchOverlay(f).forEach((l, i) => screen.put(2, 2 + i, l, l.startsWith("RECON") ? "#ff9a6a" : "#8a7a70"));
+    } else if (f?.state.kind === "shop") {
+      shopScreen.draw(screen, COLS, ROWS);
     } else if (lobby && f?.state.kind === "lobby") {
       lobby.draw(screen, COLS, ROWS);
       screen.put(2, ROWS - 3, `ROOM ${f.state.code}   ${f.state.players.length} in lobby   ${f.state.isHost ? "[S] start" : "waiting for the host"}   [ESC] leave`, "#e8dccc");

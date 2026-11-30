@@ -154,4 +154,9 @@ describe("onlineFlow shop", () => {
     const a = reduce(playing().flow, msg(shop(20, 30)));
     expect(reduce(a.flow, { type: "buy", item: "ring" }).send).toEqual([{ type: "buy", item: "ring" }]);
   });
+  it("sends mode only in the shop", () => {
+    expect(reduce(playing().flow, { type: "mode", spell: "lightning", mode: "b" }).send).toEqual([]);
+    const a = reduce(playing().flow, msg(shop(20, 30)));
+    expect(reduce(a.flow, { type: "mode", spell: "lightning", mode: "b" }).send).toEqual([{ type: "mode", spell: "lightning", mode: "b" }]);
+  });
 });
