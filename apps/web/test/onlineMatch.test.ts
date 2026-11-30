@@ -54,6 +54,27 @@ describe("ultimate ownership", () => {
   });
 });
 
+describe("ultimate ownership over time", () => {
+  const scourge = { cast: { spell: "scourge" as const, x: 1, y: 2 } };
+  it("sends the scourge cast once a later shop adds it", () => {
+    const sent: unknown[] = [];
+    const send = (i: unknown) => { sent.push(i); return 0; };
+    const m = new OnlineMatch(start, 3);
+    m.sendInput(send, scourge);
+    m.setItems(["scourge"]);
+    m.sendInput(send, scourge);
+    expect(sent).toEqual([{ cast: undefined }, scourge]);
+  });
+  it("does not carry items over from a previous match", () => {
+    const sent: unknown[] = [];
+    const send = (i: unknown) => { sent.push(i); return 0; };
+    const first = new OnlineMatch(start, 3, ["scourge"]);
+    first.setItems(["scourge"]);
+    new OnlineMatch(start, 3).sendInput(send, scourge);
+    expect(sent).toEqual([{ cast: undefined }]);
+  });
+});
+
 describe("matchOverlay", () => {
   it("shows the banner only while reconnecting", () => {
     const f = { ...initialFlow(), state: { kind: "playing", start } as const, pingMs: 42.4 };

@@ -91,7 +91,7 @@ function syncOnline(nowMs: number): void {
     countdownStartedAt ??= nowMs;
     if (secondsLeft(countdownStartedAt, nowMs) === 0) session?.dispatch({ type: "action", action: "countdownDone" });
   } else countdownStartedAt = null;
-  if (st?.kind === "shop") shopItems = st.items;
+  if (st?.kind === "shop") { shopItems = st.items; match?.setItems(st.items); }
   if (st?.kind === "shop") shopScreen.setState({ gold: st.gold, items: st.items, secondsLeft: st.secondsLeft }); else shopScreen.hide();
   if (match && st?.kind !== "countdown" && st?.kind !== "playing" && st?.kind !== "shop") dropMatch();
 }
@@ -120,7 +120,7 @@ function onServerMessage(msg: ServerMessage): void {
   else if (msg.type === "snap") match?.onSnap(msg, performance.now());
   else if (msg.type === "events" && match) fx.events(match.game, msg.events);
 }
-function dropMatch(): void { if (match) { match = null; newGame(false); } }
+function dropMatch(): void { shopItems = []; if (match) { match = null; newGame(false); } }
 /** True while an online match is being played: input goes to the server and the sim is not stepped. */
 function inMatch(): boolean { return mode === "online" && match !== null && session?.flow.state.kind === "playing"; }
 

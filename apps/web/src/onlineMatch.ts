@@ -27,7 +27,7 @@ export class OnlineMatch {
   private readonly predictor: Predictor;
   private last: Snap | null = null;
 
-  constructor(start: StartMsg, readonly myId: number, private readonly items: readonly string[] = []) {
+  constructor(start: StartMsg, readonly myId: number, private items: readonly string[] = []) {
     const specs = start.players.map((p) => ({ name: p.name, bot: p.bot ?? false }));
     this.game = createGame(specs, { ...start.cfg, seed: start.seed } as Partial<Config>);
     start.players.forEach((p, i) => {
@@ -38,6 +38,9 @@ export class OnlineMatch {
     this.game.phase = "fight";
     this.predictor = new Predictor({ id: myId, cfg: { ...start.cfg, seed: start.seed } as Partial<Config> });
   }
+
+  /** Replace the owned items; a later shop can change what `sendInput` lets through. */
+  setItems(items: readonly string[]): void { this.items = items; }
 
   /** Record a server snapshot received at `nowMs` and reconcile prediction against it. */
   onSnap(snap: Snap, nowMs: number): void {
