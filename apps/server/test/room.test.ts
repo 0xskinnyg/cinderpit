@@ -385,6 +385,7 @@ describe("Room betting lobby", () => {
       a!.x = 0; a!.y = 0; b!.x = 2; b!.y = 0;
       for (const w of r.game!.warlocks) { w.vx = 0; w.vy = 0; w.dest = null; }
       (r as unknown as { t: number }).t = t;
+      a!.items.push("scourge");
       return r;
     }
     const tickOnce = (r: Room): Map<number, ServerMessage[]> => {
@@ -403,6 +404,15 @@ describe("Room betting lobby", () => {
       expect(foe.hp).toBeLessThan(100);
       expect(foe.vx).toBeGreaterThan(0);
       expect(r.game!.warlocks[0]!.cd.scourge).toBeGreaterThan(0);
+    });
+
+    it("drops a scourge cast from a player who has not bought it", () => {
+      const r = fighting();
+      r.game!.warlocks[0]!.items.length = 0;
+      r.queueInput(1, 1, { cast: { spell: "scourge", x: 0, y: 0 } });
+      expect(scourgeCasts(tickOnce(r))).toBe(0);
+      expect(r.game!.warlocks[1]!.hp).toBe(100);
+      expect(r.game!.warlocks[0]!.cd.scourge).toBe(0);
     });
 
     it("drops an unknown spell id without effect", () => {
