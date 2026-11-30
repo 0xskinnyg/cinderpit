@@ -3,6 +3,7 @@
 // clock: callers pass `nowMs` (one timebase) in.
 import { createGame, type Config, type Game, type Input, type Missile } from "@cinderpit/sim";
 import type { ServerMessage } from "@cinderpit/protocol";
+import { ULTIMATES } from "./hud.js";
 import { showReconnectBanner, type Flow } from "./onlineFlow.js";
 import { Predictor } from "./prediction.js";
 import { SnapshotBuffer, type Snap } from "./snapshotBuffer.js";
@@ -12,6 +13,13 @@ type StartMsg = Extract<ServerMessage, { type: "start" }>;
 /** Sends one input over the wire and returns the seq it used, or null when it was not sent. */
 export type InputSender = (input: Input) => number | null;
 
+/** Drop the cast from `input` when it is an ultimate the player has not bought; the server would drop it too. */
+export function withoutUnownedUltimate(input: Input, items: readonly string[]): Input {
+  const c = input.cast;
+  if (!c || !ULTIMATES.includes(c.spell) || items.includes(c.spell)) return input;
+  return { ...input, cast: undefined };
+}
+
 export class OnlineMatch {
   /** Render mirror: filled from snapshots by `view`, never stepped. */
   readonly game: Game;
@@ -19,7 +27,7 @@ export class OnlineMatch {
   private readonly predictor: Predictor;
   private last: Snap | null = null;
 
-  constructor(start: StartMsg, readonly myId: number) {
+  constructor(start: StartMsg, readonly myId: number, private readonly items: readonly string[] = []) {
     const specs = start.players.map((p) => ({ name: p.name, bot: p.bot ?? false }));
     this.game = createGame(specs, { ...start.cfg, seed: start.seed } as Partial<Config>);
     start.players.forEach((p, i) => {
@@ -40,8 +48,9 @@ export class OnlineMatch {
 
   /** Send `input` through `send`; when it went out, feed the same input (same seq) to prediction. */
   sendInput(send: InputSender, input: Input): number | null {
-    const seq = send(input);
-    if (seq !== null) this.predictor.applyLocalInput({ ...input, seq });
+    const allowed = withoutUnownedUltimate(input, this.items);
+    const seq = send(allowed);
+    if (seq !== null) this.predictor.applyLocalInput({ ...allowed, seq });
     return seq;
   }
 

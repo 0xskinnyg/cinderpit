@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ServerMessage } from "@cinderpit/protocol";
-import { OnlineMatch, matchOverlay } from "../src/onlineMatch.js";
+import { OnlineMatch, matchOverlay, withoutUnownedUltimate } from "../src/onlineMatch.js";
 import { initialFlow } from "../src/onlineFlow.js";
 import type { Snap } from "../src/snapshotBuffer.js";
 
@@ -33,6 +33,24 @@ describe("OnlineMatch", () => {
     m.sendInput(send, { move: { x: 1, y: 1 } });
     expect(sent).toEqual([0, 1]);
     expect(m.sendInput(() => null, {})).toBeNull();
+  });
+});
+
+describe("ultimate ownership", () => {
+  const cast = (spell: "scourge" | "fireball") => ({ cast: { spell, x: 1, y: 2 } });
+  it("drops an unowned scourge cast but keeps its move and other spells", () => {
+    expect(withoutUnownedUltimate({ ...cast("scourge"), move: { x: 1, y: 1 } }, [])).toEqual({ cast: undefined, move: { x: 1, y: 1 } });
+    expect(withoutUnownedUltimate(cast("fireball"), [])).toEqual(cast("fireball"));
+  });
+  it("keeps an owned scourge cast", () => {
+    expect(withoutUnownedUltimate(cast("scourge"), ["scourge"])).toEqual(cast("scourge"));
+  });
+  it("sendInput sends no scourge cast when it is not owned", () => {
+    const sentInputs: unknown[] = [];
+    const send = (i: unknown) => { sentInputs.push(i); return 0; };
+    new OnlineMatch(start, 3).sendInput(send, cast("scourge"));
+    new OnlineMatch(start, 3, ["scourge"]).sendInput(send, cast("scourge"));
+    expect(sentInputs).toEqual([{ cast: undefined }, cast("scourge")]);
   });
 });
 
