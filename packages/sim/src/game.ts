@@ -1,5 +1,5 @@
 import { emptyLevels, spellCooldown, spellDamage } from "./spellLevels.js";
-import { GHOST_DAMAGE_MUL, emptyModes } from "./spellModes.js";
+import { GHOST_DAMAGE_MUL, RECHARGE_REFUND, emptyModes } from "./spellModes.js";
 import {
   SPELLS,
   type Config, type Game, type Input, type Missile, type SpellDef, type SpellId, type Warlock, type Zone,
@@ -195,7 +195,10 @@ function stepMissiles(g: Game): void {
       if (!o) continue;
       const [ux, uy] = nrm(o.x - m.x, o.y - m.y);
       m.vx = ux * 10; m.vy = uy * 10;
-      if (Math.hypot(o.x - m.x, o.y - m.y) < 0.6) continue;
+      if (Math.hypot(o.x - m.x, o.y - m.y) < 0.6) {
+        if (o.modes.boomerang === "b") o.cd.boomerang = Math.max(0, o.cd.boomerang - RECHARGE_REFUND);
+        continue;
+      }
     }
     // gravity wells bend enemy missiles
     for (const z of g.zones) {

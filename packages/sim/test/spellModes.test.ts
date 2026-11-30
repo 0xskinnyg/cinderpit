@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { castSpell, createGame, setMode, step, type Game, type SpellMode } from "../src/index.js";
+import { RECHARGE_REFUND, castSpell, createGame, setMode, step, type Game, type SpellMode } from "../src/index.js";
 
 function countdown(): Game {
   return createGame([{ name: "a" }, { name: "b" }], { cooldownScale: 1 });
@@ -55,6 +55,31 @@ describe("spell modes", () => {
     expect(gh.fireballs).toBe(1);
     expect(s.fireballs).toBe(0);
     expect(gh.hp).toBeLessThan(s.hp);
+  });
+  it("setMode accepts the boomerang modes", () => {
+    const g = countdown();
+    expect(setMode(g, 0, "boomerang", "b")).toBe(true);
+    expect(g.warlocks[0]!.modes.boomerang).toBe("b");
+    expect(setMode(g, 0, "boomerang", "a")).toBe(true);
+  });
+  it("Recharge refunds cooldown on the catch, Bounce does not, and it floors at 0", () => {
+    const run = (mode: SpellMode, cd: number): number => {
+      const g = fight();
+      const a = g.warlocks[0]!;
+      g.phase = "shop"; setMode(g, 0, "boomerang", mode); g.phase = "fight";
+      a.x = 0; a.y = 0; a.cd.boomerang = cd;
+      g.missiles.push({ id: 998, kind: "boomerang", owner: 0, x: 0.3, y: 0, vx: 0, vy: 0, r: 0.45, dmg: 1, life: 5, tx: 5, ty: 0, returning: true, hitDone: true });
+      const before = a.cd.boomerang;
+      step(g);
+      expect(g.missiles.some((m) => m.id === 998)).toBe(false);
+      return before - a.cd.boomerang;
+    };
+    const dt = fight().cfg.dt;
+    expect(run("a", 15)).toBeCloseTo(dt, 5);
+    expect(run("b", 15)).toBeCloseTo(RECHARGE_REFUND + dt, 5);
+    const g = fight();
+    expect(run("b", 3)).toBeCloseTo(3, 5);
+    expect(g.warlocks[0]!.cd.boomerang).toBeGreaterThanOrEqual(0);
   });
   it("is deterministic", () => {
     expect(strike("b").state).toBe(strike("b").state);
