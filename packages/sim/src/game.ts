@@ -40,6 +40,8 @@ export const DEFAULT_CONFIG: Config = {
   pillarRadius: 0.8,
   iceCount: 0,
   iceRadius: 2,
+  platformCount: 0,
+  platformRadius: 2,
 };
 
 export const PLAYER_COLORS = 8;
@@ -117,8 +119,39 @@ export function placeIce(seed: number, round: number, count: number, radius: num
   return out;
 }
 
+/** Platforms sit toward the rim (so they matter once the disc shrinks) and never overlap a pillar or an ice patch. Own Rng (own salt), so g.rng is untouched. */
+export function placePlatforms(seed: number, round: number, count: number, radius: number, arenaRadius: number, pillars: Pillar[], ice: Terrain[]): Terrain[] {
+  const out: Terrain[] = [];
+  if (count <= 0) return out;
+  const rng = new Rng((seed + Math.imul(round, 0x9e3779b1) + 0x3c6ef372) >>> 0);
+  for (let i = 0; i < count; i++) {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const a = rng.range(0, Math.PI * 2);
+      const d = arenaRadius * rng.range(0.55, 0.85);
+      const x = Math.cos(a) * d, y = Math.sin(a) * d;
+      if (pillars.some((p) => Math.hypot(p.x - x, p.y - y) < p.r + radius)) continue;
+      if (ice.some((t) => Math.hypot(t.x - x, t.y - y) < t.r + radius)) continue;
+      if (out.some((t) => Math.hypot(t.x - x, t.y - y) < t.r + radius)) continue;
+      out.push({ kind: "platform", x, y, r: radius });
+      break;
+    }
+  }
+  return out;
+}
+
+/** Ice patches plus platforms for a round. */
+export function placeTerrain(cfg: Config, round: number, arenaRadius: number, pillars: Pillar[]): Terrain[] {
+  const ice = placeIce(cfg.seed, round, cfg.iceCount, cfg.iceRadius, arenaRadius, pillars);
+  return [...ice, ...placePlatforms(cfg.seed, round, cfg.platformCount, cfg.platformRadius, arenaRadius, pillars, ice)];
+}
+
 export function onIce(g: Game, x: number, y: number): boolean {
   return g.terrain.some((t) => t.kind === "ice" && Math.hypot(t.x - x, t.y - y) < t.r);
+}
+
+/** A warlock on a platform is safe from lava. Spells still hurt it. */
+export function onPlatform(g: Game, x: number, y: number): boolean {
+  return g.terrain.some((t) => t.kind === "platform" && Math.hypot(t.x - x, t.y - y) < t.r);
 }
 
 export function resetRound(g: Game): void {
@@ -127,7 +160,7 @@ export function resetRound(g: Game): void {
   g.radius = r0; g.target = r0; g.shrinkT = 0; g.warned = false;
   g.missiles = []; g.zones = []; g.winner = -1;
   g.pillars = placePillars(g.cfg.seed, g.round, g.cfg.pillarCount, g.cfg.pillarRadius, r0);
-  g.terrain = placeIce(g.cfg.seed, g.round, g.cfg.iceCount, g.cfg.iceRadius, r0, g.pillars);
+  g.terrain = placeTerrain(g.cfg, g.round, r0, g.pillars);
   g.phase = "countdown"; g.phaseT = 0;
   g.warlocks.forEach((w, i) => {
     const a = (i / n) * Math.PI * 2 - Math.PI / 2;
@@ -409,7 +442,7 @@ function stepArena(g: Game): void {
   if (g.radius > g.target) g.radius = Math.max(g.target, g.radius - g.cfg.shrinkSpeed * dt);
   for (const w of g.warlocks) {
     if (!w.alive) continue;
-    if (Math.hypot(w.x, w.y) > g.radius && w.immortal <= 0) {
+    if (Math.hypot(w.x, w.y) > g.radius && w.immortal <= 0 && !onPlatform(g, w.x, w.y)) {
       w.hp -= g.cfg.lavaDps * dt;
       if (w.hp <= 0) {
         const credit = g.tick - w.lastHitTick <= LAVA_CREDIT_SECONDS / dt ? w.lastHitBy : -1;

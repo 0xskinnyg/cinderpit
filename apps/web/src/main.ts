@@ -1,7 +1,7 @@
 import type { ServerMessage } from "@cinderpit/protocol";
 import { spellForKey } from "./keymap.js";
 import { ShopScreen } from "./shopScreen.js";
-import { asciify, Bits, drawIce, drawPillars, ICE_PRIO, PILLAR_PRIO, toBraille, warlockCells, type Cells } from "@cinderpit/render";
+import { asciify, Bits, drawIce, drawPillars, drawPlatforms, ICE_PRIO, PILLAR_PRIO, PLATFORM_PRIO, toBraille, warlockCells, type Cells } from "@cinderpit/render";
 import { botInput, createBrain, createGame, step, SPELL_DEFS, SPELLS, type Brain, type Game, type Input, type SpellId } from "@cinderpit/sim";
 import { Fx, PALETTE } from "./fx.js";
 import { drawBanner, drawBoard, drawMenu, drawOnline, drawResult, drawSpells, drawTop, type OnlineView, type Screen } from "./hud.js";
@@ -349,13 +349,18 @@ function render(t: number): void {
     }
   }
 
-  // ice: under pillars, particles and warlocks
+  // ice and platforms: under pillars, particles and warlocks
   if (game.terrain.length) {
     const bits = new Bits(COLS * 2, ROWS * 4);
     drawIce(bits, game.terrain, { ox: COLS, oy: ROWS * 2, kx: view.sx * 2, ky: view.sy * 4 });
     const ic = toBraille(bits, ICE_PRIO);
     ctx.fillStyle = "#a8d8ee";
     for (let r = 0; r < ic.rows; r++) for (let c = 0; c < ic.cols; c++) if (ic.layers[r]![c]) ctx.fillText(ic.chars[r]![c]!, (c + 0.5) * cw, (r + 0.5) * chh);
+    const pbits = new Bits(COLS * 2, ROWS * 4);
+    drawPlatforms(pbits, game.terrain, { ox: COLS, oy: ROWS * 2, kx: view.sx * 2, ky: view.sy * 4 });
+    const pl = toBraille(pbits, PLATFORM_PRIO);
+    ctx.fillStyle = "#c9a96a";
+    for (let r = 0; r < pl.rows; r++) for (let c = 0; c < pl.cols; c++) if (pl.layers[r]![c]) ctx.fillText(pl.chars[r]![c]!, (c + 0.5) * cw, (r + 0.5) * chh);
   }
 
   // pillars: after the arena, before the warlocks

@@ -1,4 +1,4 @@
-import { placeIce, placePillars, startRadius } from "./game.js";
+import { placePillars, placeTerrain, startRadius } from "./game.js";
 import { ITEM_IDS, type ItemId } from "./items.js";
 import { MODE_DEFS } from "./spellModes.js";
 import { SPELLS,type Game, type Missile, type MissileKind, type Phase, type Snapshot, type Warlock, type Zone, type ZoneKind } from "./types.js";
@@ -72,7 +72,7 @@ export function applySnapshot(g: Game, s: Snapshot): void {
   g.phaseT = s.phaseT;
   if (s.round !== g.round) {
     g.pillars = placePillars(g.cfg.seed, s.round, g.cfg.pillarCount, g.cfg.pillarRadius, startRadius(g.startPlayers));
-    g.terrain = placeIce(g.cfg.seed, s.round, g.cfg.iceCount, g.cfg.iceRadius, startRadius(g.startPlayers), g.pillars);
+    g.terrain = placeTerrain(g.cfg, s.round, startRadius(g.startPlayers), g.pillars);
   }
   g.round = s.round;
   g.winner = s.winner;

@@ -28,11 +28,14 @@ export interface Config {
   /** Ice patches per round, placed from the seed. 0 disables them. */
   iceCount: number;
   iceRadius: number;
+  /** Platforms per round: standing on one is safe from lava. 0 disables them. */
+  platformCount: number;
+  platformRadius: number;
 }
 
 export interface Pillar { x: number; y: number; r: number }
 
-export interface Terrain { kind: "ice"; x: number; y: number; r: number }
+export interface Terrain { kind: "ice" | "platform"; x: number; y: number; r: number }
 
 export interface SpellDef { key: string; cd: number; range: number }
 
