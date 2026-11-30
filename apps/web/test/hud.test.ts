@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SPELLS } from "@cinderpit/sim";
-import { SPELL_NAMES, SPELL_SLOT } from "../src/hud.js";
+import { SPELLS, createGame } from "@cinderpit/sim";
+import { SPELL_NAMES, SPELL_SLOT, drawSpells, type Screen } from "../src/hud.js";
 import { COLS } from "../src/scene.js";
 
 describe("spell bar", () => {
@@ -13,5 +13,24 @@ describe("spell bar", () => {
   });
   it("keeps the cooldown number inside its slot", () => {
     expect(12 + "60.0".length).toBeLessThanOrEqual(SPELL_SLOT);
+  });
+});
+
+describe("ultimate slot", () => {
+  const draw = (cd: number): string[] => {
+    const g = createGame([{ name: "A", bot: false }, { name: "B", bot: true }], { seed: 1 });
+    g.warlocks[0]!.cd.scourge = cd;
+    const out: string[] = [];
+    const s: Screen = { put: (_c, _r, t) => { out.push(t); }, center() {}, plate() {}, big() {} };
+    drawSpells(s, g, g.warlocks[0]!.id);
+    return out;
+  };
+  it("shows F SCOURGE label as ready when off cooldown", () => {
+    const out = draw(0);
+    expect(out.some((t) => t.startsWith("[F] SCOURGE"))).toBe(true);
+    expect(out.some((t) => /^\d+\.\d$/.test(t))).toBe(false);
+  });
+  it("shows the remaining cooldown while recharging", () => {
+    expect(draw(12.5)).toContain("12.5");
   });
 });

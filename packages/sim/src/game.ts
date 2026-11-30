@@ -11,13 +11,13 @@ import {
 
 export const SPELL_DEFS: Record<SpellId, SpellDef> = {
   fireball: { key: "Q", cd: 4.8, range: 30 },
-  lightning: { key: "F", cd: 16, range: 14 },
+  lightning: { key: "G", cd: 16, range: 14 },
   meteor: { key: "E", cd: 20, range: 14 },
   blink: { key: "R", cd: 16, range: 6 },
   boomerang: { key: "T", cd: 20, range: 12 },
   gravity: { key: "Y", cd: 21, range: 12 },
   reflect: { key: "C", cd: 25, range: 0 },
-  scourge: { key: "V", cd: 60, range: 0 },
+  scourge: { key: "F", cd: 60, range: 0 },
 };
 
 export const DEFAULT_CONFIG: Config = {
