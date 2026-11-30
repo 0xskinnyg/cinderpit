@@ -33,6 +33,7 @@ export interface Warlock {
   hp: number; taken: number; alive: boolean;
   cd: Record<SpellId, number>;
   levels: Record<SpellId, number>;
+  modes: Record<SpellId, SpellMode>;
   shield: number; stun: number; immortal: number;
   lastHitBy: number; lastHitTick: number;
   facing: number;
@@ -61,6 +62,8 @@ export type GameEvent =
   | { type: "warn"; radius: number }
   | { type: "round"; winner: number }
   | { type: "match"; winner: number };
+
+export type SpellMode = "a" | "b";
 
 export type Phase = "countdown" | "fight" | "over" | "shop";
 
