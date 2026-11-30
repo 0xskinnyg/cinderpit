@@ -25,6 +25,8 @@ export const SPELL_LEVELS: Record<SpellId, SpellLevel[]> = {
   boomerang: curve(true),
   gravity: curve(false),
   reflect: curve(false),
+  /** Ultimate: levels stay at 1 until the shop sells them. */
+  scourge: curve(false),
 };
 
 /** Clamp to an integer 1..6. NaN, non-numbers and out-of-range values become 1. */

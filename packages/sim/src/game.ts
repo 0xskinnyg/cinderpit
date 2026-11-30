@@ -17,6 +17,7 @@ export const SPELL_DEFS: Record<SpellId, SpellDef> = {
   boomerang: { key: "T", cd: 20, range: 12 },
   gravity: { key: "Y", cd: 21, range: 12 },
   reflect: { key: "C", cd: 25, range: 0 },
+  scourge: { key: "V", cd: 60, range: 0 },
 };
 
 export const DEFAULT_CONFIG: Config = {
@@ -39,6 +40,10 @@ export const DEFAULT_CONFIG: Config = {
 export const PLAYER_COLORS = 8;
 const LAVA_CREDIT_SECONDS = 8;
 const ROUND_END_SECONDS = 3;
+/** Scourge ultimate: a blast centred on the caster. Never hurts the caster (blast skips the owner). */
+export const SCOURGE_RADIUS = 5;
+export const SCOURGE_DAMAGE = 14;
+export const SCOURGE_KB = 2.2;
 
 function emptyCd(): Record<SpellId, number> {
   const cd = {} as Record<SpellId, number>;
@@ -161,6 +166,9 @@ export function castSpell(g: Game, w: Warlock, spell: SpellId, tx: number, ty: n
       break;
     case "reflect":
       w.shield = 2.2;
+      break;
+    case "scourge":
+      blast(g, w.x, w.y, SCOURGE_RADIUS, w.id, (d) => SCOURGE_DAMAGE * (1 - 0.4 * Math.min(1, d / SCOURGE_RADIUS)), SCOURGE_KB);
       break;
   }
   return true;
