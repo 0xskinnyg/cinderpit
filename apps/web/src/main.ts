@@ -1,7 +1,7 @@
 import type { ServerMessage } from "@cinderpit/protocol";
 import { spellForKey } from "./keymap.js";
 import { ShopScreen } from "./shopScreen.js";
-import { asciify, warlockCells, type Cells } from "@cinderpit/render";
+import { asciify, Bits, drawPillars, PILLAR_PRIO, toBraille, warlockCells, type Cells } from "@cinderpit/render";
 import { botInput, createBrain, createGame, step, SPELL_DEFS, SPELLS, type Brain, type Game, type Input, type SpellId } from "@cinderpit/sim";
 import { Fx, PALETTE } from "./fx.js";
 import { drawBanner, drawBoard, drawMenu, drawOnline, drawResult, drawSpells, drawTop, type OnlineView, type Screen } from "./hud.js";
@@ -57,7 +57,7 @@ function newGame(human: boolean): void {
   const specs = Array.from({ length: players }, (_, i) => human
     ? { name: i === 0 ? NAMES[0]! : BOT_NAMES[(i - 1) % BOT_NAMES.length]!, bot: i !== 0 }
     : { name: BOT_NAMES[i % BOT_NAMES.length]!, bot: true });
-  game = createGame(specs, { seed });
+  game = createGame(specs, { seed, pillarCount: 3 });
   brains = game.warlocks.map((w) => createBrain(seed, w.id, level));
   me = human ? 0 : -1;
   pendingMove = null; pendingCast = null; demoWait = 0;
@@ -347,6 +347,15 @@ function render(t: number): void {
       if (f !== last) { ctx.fillStyle = hex(f); last = f; }
       ctx.fillText(String.fromCharCode(c), (x + 0.5) * cw, (y + 0.5) * chh);
     }
+  }
+
+  // pillars: after the arena, before the warlocks
+  if (game.pillars.length) {
+    const bits = new Bits(COLS * 2, ROWS * 4);
+    drawPillars(bits, game.pillars, { ox: COLS, oy: ROWS * 2, kx: view.sx * 2, ky: view.sy * 4 });
+    const pc = toBraille(bits, PILLAR_PRIO);
+    ctx.fillStyle = "#8a7f72";
+    for (let r = 0; r < pc.rows; r++) for (let c = 0; c < pc.cols; c++) if (pc.layers[r]![c]) ctx.fillText(pc.chars[r]![c]!, (c + 0.5) * cw, (r + 0.5) * chh);
   }
 
   // particles
