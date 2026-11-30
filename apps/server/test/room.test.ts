@@ -34,6 +34,24 @@ describe("Room", () => {
     expect(client.pillars).toEqual(r.game!.pillars);
   });
 
+  it("sends the ice config in start and builds the game with the same ice", () => {
+    const r = new Room({ seed: 5 });
+    r.join(1, "a"); r.start(1);
+    const m = startMsg(r);
+    expect(m.cfg.iceCount).toBe(2);
+    expect(m.cfg.iceRadius).toBe(r.game!.cfg.iceRadius);
+    expect(r.game!.terrain.length).toBeGreaterThan(0);
+    const client = createGame([{ name: "a" }, { name: "b" }, { name: "c" }, { name: "d" }], { ...m.cfg, seed: m.seed });
+    expect(client.terrain).toEqual(r.game!.terrain);
+  });
+
+  it("honours an iceCount option, including 0", () => {
+    const r = new Room({ seed: 5, iceCount: 0 });
+    r.join(1, "a"); r.start(1);
+    expect(startMsg(r).cfg.iceCount).toBe(0);
+    expect(r.game!.terrain).toEqual([]);
+  });
+
   it("honours a pillarCount option, including 0", () => {
     const r = new Room({ seed: 5, pillarCount: 0 });
     r.join(1, "a"); r.start(1);
