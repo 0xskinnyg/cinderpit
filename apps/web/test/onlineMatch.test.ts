@@ -13,6 +13,12 @@ const snap = (tick: number, ack: number, x: number): Snap => ({
 });
 
 describe("OnlineMatch", () => {
+  it("builds pillars from the start cfg, and falls back to none when the cfg lacks them", () => {
+    const withP = new OnlineMatch({ ...start, cfg: { pillarCount: 3, pillarRadius: 0.8 } }, 3);
+    expect(withP.game.pillars).toHaveLength(3);
+    expect(new OnlineMatch(start, 3).game.pillars).toEqual([]);
+  });
+
   it("a snapshot updates the render state", () => {
     const m = new OnlineMatch(start, 3);
     expect(m.game.warlocks.map((w) => w.id)).toEqual([3, 5]);

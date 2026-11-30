@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createGame } from "@cinderpit/sim";
 import { ServerMessage } from "@cinderpit/protocol";
 import { Room, MAX_CATCHUP_TICKS, TICK_MS } from "../src/room.js";
 
@@ -17,6 +18,29 @@ function run(seed: number): string {
 }
 
 describe("Room", () => {
+  const startMsg = (r: Room) => {
+    const m = [...r.drain().get(1)!].find((x) => x.type === "start");
+    return m as Extract<ServerMessage, { type: "start" }>;
+  };
+
+  it("sends the pillar config in start and builds the game with the same pillars", () => {
+    const r = new Room({ seed: 5 });
+    r.join(1, "a"); r.start(1);
+    const m = startMsg(r);
+    expect(m.cfg.pillarCount).toBe(3);
+    expect(m.cfg.pillarRadius).toBe(r.game!.cfg.pillarRadius);
+    expect(r.game!.pillars).toHaveLength(3);
+    const client = createGame([{ name: "a" }, { name: "b" }, { name: "c" }, { name: "d" }], { ...m.cfg, seed: m.seed });
+    expect(client.pillars).toEqual(r.game!.pillars);
+  });
+
+  it("honours a pillarCount option, including 0", () => {
+    const r = new Room({ seed: 5, pillarCount: 0 });
+    r.join(1, "a"); r.start(1);
+    expect(startMsg(r).cfg.pillarCount).toBe(0);
+    expect(r.game!.pillars).toEqual([]);
+  });
+
   it("is deterministic for the same seed and inputs", () => {
     expect(run(7)).toBe(run(7));
   });
