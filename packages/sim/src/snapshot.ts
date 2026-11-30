@@ -1,5 +1,6 @@
 import { ITEM_IDS, type ItemId } from "./items.js";
-import { SPELLS, type Game, type Missile, type MissileKind, type Phase, type Snapshot, type Warlock, type Zone, type ZoneKind } from "./types.js";
+import { MODE_DEFS } from "./spellModes.js";
+import { SPELLS,type Game, type Missile, type MissileKind, type Phase, type Snapshot, type Warlock, type Zone, type ZoneKind } from "./types.js";
 
 const PHASES: Phase[] = ["countdown", "fight", "over", "shop"];
 const MISSILE_KINDS: MissileKind[] = ["fireball", "boomerang", "orb"];
@@ -15,6 +16,13 @@ function itemMask(items: readonly ItemId[]): number {
 
 function maskItems(m: number): ItemId[] {
   return ITEM_IDS.filter((_, i) => (m & (1 << i)) !== 0);
+}
+
+/** Spell modes as a bitmask over SPELLS order (bit i set = SPELLS[i] is in mode "b"). */
+function modeMask(modes: Warlock["modes"]): number {
+  let m = 0;
+  SPELLS.forEach((s, i) => { if (modes[s] === "b") m |= 1 << i; });
+  return m;
 }
 
 /** Round to 3 decimals; `|| 0` also normalises -0. */
@@ -38,6 +46,7 @@ export function snapshot(g: Game): Snapshot {
       round3(w.shield), round3(w.stun), round3(w.facing), w.wins, w.kills,
       w.gold, itemMask(w.items),
       ...SPELLS.map((s) => round3(w.cd[s])),
+      modeMask(w.modes),
     ]),
     missiles: g.missiles.map((m) => [
       m.id, MISSILE_KINDS.indexOf(m.kind), m.owner, round3(m.x), round3(m.y), round3(m.vx), round3(m.vy), round3(m.r),
@@ -74,6 +83,11 @@ export function applySnapshot(g: Game, s: Snapshot): void {
     w.shield = t[7]!; w.stun = t[8]!; w.facing = t[9]!; w.wins = t[10]!; w.kills = t[11]!;
     w.gold = t[12]!; w.items = maskItems(t[13]!);
     SPELLS.forEach((sp, i) => { w.cd[sp] = t[W_FIXED + i]!; });
+    // The mode mask is the last column. Older rows without it leave modes untouched.
+    const mask = t[W_FIXED + SPELLS.length];
+    if (mask !== undefined) {
+      SPELLS.forEach((sp, i) => { w.modes[sp] = MODE_DEFS[sp] && (mask & (1 << i)) !== 0 ? "b" : "a"; });
+    }
   }
 
   const old = new Map<number, Missile>(g.missiles.map((m) => [m.id, m]));

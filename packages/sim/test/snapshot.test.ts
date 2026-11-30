@@ -63,6 +63,49 @@ describe("snapshot", () => {
     expect(render(b)).toEqual(render(a));
   });
 
+  it("round trips non-default modes and stays under 2 KB", () => {
+    const a = busy();
+    a.warlocks[0]!.modes.lightning = "b";
+    a.warlocks[1]!.modes.fireball = "b";
+    a.warlocks[1]!.modes.gravity = "b";
+    const s = snapshot(a);
+    expect(JSON.stringify(s).length).toBeLessThan(2048);
+    const b = createGame(names(6), { cooldownScale: 1 });
+    applySnapshot(b, s);
+    expect(b.warlocks[0]!.modes.lightning).toBe("b");
+    expect(b.warlocks[0]!.modes.fireball).toBe("a");
+    expect(b.warlocks[1]!.modes.fireball).toBe("b");
+    expect(b.warlocks[1]!.modes.gravity).toBe("b");
+    expect(render(b)).toEqual(render(a));
+  });
+
+  it("applying a snapshot resets a stale mode back to a", () => {
+    const a = busy();
+    const b = busy();
+    b.warlocks[2]!.modes.boomerang = "b";
+    applySnapshot(b, snapshot(a));
+    expect(b.warlocks[2]!.modes.boomerang).toBe("a");
+  });
+
+  it("a row without the mode column leaves modes untouched", () => {
+    const a = busy();
+    const b = busy();
+    b.warlocks[0]!.modes.lightning = "b";
+    const s = snapshot(a);
+    s.warlocks = s.warlocks.map((r) => r.slice(0, r.length - 1));
+    applySnapshot(b, s);
+    expect(b.warlocks[0]!.modes.lightning).toBe("b");
+  });
+
+  it("ignores mask bits above the known spells", () => {
+    const a = busy();
+    const s = snapshot(a);
+    s.warlocks[0]![s.warlocks[0]!.length - 1] = 0xffff_ffff & ~((1 << SPELLS.length) - 1);
+    const b = createGame(names(6), { cooldownScale: 1 });
+    applySnapshot(b, s);
+    for (const sp of SPELLS) expect(b.warlocks[0]!.modes[sp]).toBe("a");
+  });
+
   it("applying twice is idempotent", () => {
     const s = snapshot(busy());
     const b = createGame(names(6), { cooldownScale: 1 });
