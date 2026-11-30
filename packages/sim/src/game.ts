@@ -1,4 +1,5 @@
 import { emptyLevels, spellCooldown, spellDamage } from "./spellLevels.js";
+import { GHOST_DAMAGE_MUL, emptyModes } from "./spellModes.js";
 import {
   SPELLS,
   type Config, type Game, type Input, type Missile, type SpellDef, type SpellId, type Warlock, type Zone,
@@ -64,7 +65,7 @@ export function createGame(players: PlayerSpec[], cfg: Partial<Config> = {}): Ga
     g.warlocks.push({
       id: i, name: p.name, color: i % PLAYER_COLORS, bot: !!p.bot,
       x: 0, y: 0, vx: 0, vy: 0, dest: null, hp: c.maxHp, taken: 0, alive: true,
-      cd: emptyCd(), levels: emptyLevels(), shield: 0, stun: 0, immortal: 0, lastHitBy: -1, lastHitTick: -1000,
+      cd: emptyCd(), levels: emptyLevels(), modes: emptyModes(), shield: 0, stun: 0, immortal: 0, lastHitBy: -1, lastHitTick: -1000,
       facing: 0, wins: 0, kills: 0, gold: START_GOLD, items: [],
     });
   });
@@ -262,12 +263,14 @@ function stepZones(g: Game): void {
         const o = g.warlocks.find((w) => w.id === z.owner);
         const fx = bd < 0.05 && o ? best.x - o.x : best.x - z.x;
         const fy = bd < 0.05 && o ? best.y - o.y : best.y - z.y;
-        damage(g, best, z.owner, spellDamage("lightning", 7, o?.levels.lightning), fx, fy, 1.6);
+        const ghost = o?.modes.lightning === "b";
+        damage(g, best, z.owner, spellDamage("lightning", 7, o?.levels.lightning) * (ghost ? GHOST_DAMAGE_MUL : 1), fx, fy, 1.6);
       }
       // detonate fireballs caught in the strike
       const rest: Missile[] = [];
+      const ghostBolt = g.warlocks.find((w) => w.id === z.owner)?.modes.lightning === "b";
       for (const m of g.missiles) {
-        if (m.kind === "fireball" && Math.hypot(m.x - z.x, m.y - z.y) <= 1.4) blast(g, m.x, m.y, 1.9, m.owner, () => 5, 1);
+        if (!ghostBolt && m.kind === "fireball" && Math.hypot(m.x - z.x, m.y - z.y) <= 1.4) blast(g, m.x, m.y, 1.9, m.owner, () => 5, 1);
         else rest.push(m);
       }
       g.missiles = rest;
