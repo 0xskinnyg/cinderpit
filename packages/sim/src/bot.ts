@@ -1,7 +1,7 @@
 import { SPELL_DEFS, aliveWarlocks } from "./game.js";
 import { HOOK_PULL } from "./spellModes.js";
 import { Rng } from "./rng.js";
-import type { Game, Input, SpellId, Vec, Warlock } from "./types.js";
+import type { Game, Input, Pillar, SpellId, Vec, Warlock } from "./types.js";
 
 export interface Brain { rng: Rng; level: 0 | 1 | 2; next: number; strafe: number }
 
@@ -28,6 +28,33 @@ function landing(g: Game, w: Warlock): Vec {
   const k = (1 - Math.exp(-g.cfg.friction * 0.9)) / g.cfg.friction;
   return { x: w.x + w.vx * k, y: w.y + w.vy * k };
 }
+
+/** True when the straight segment (x0,y0)-(x1,y1) passes within `margin` of any pillar's edge. */
+export function segmentBlocked(pillars: Pillar[], x0: number, y0: number, x1: number, y1: number, margin = 0): boolean {
+  const dx = x1 - x0, dy = y1 - y0;
+  const len2 = dx * dx + dy * dy;
+  for (const p of pillars) {
+    const t = len2 < 1e-12 ? 0 : Math.max(0, Math.min(1, ((p.x - x0) * dx + (p.y - y0) * dy) / len2));
+    if (Math.hypot(p.x - (x0 + dx * t), p.y - (y0 + dy * t)) < p.r + margin) return true;
+  }
+  return false;
+}
+
+/**
+ * Can a body walk the straight path to (x1,y1) without entering a pillar (clearance `margin`)? A pillar the body already
+ * touches or overlaps by the margin does not block a path that leads away from it or along it, so a bot pressed against
+ * a pillar can still leave; only a path that heads into it is blocked.
+ */
+export function pathClear(pillars: Pillar[], x0: number, y0: number, x1: number, y1: number, margin: number): boolean {
+  const near = pillars.filter((p) => Math.hypot(p.x - x0, p.y - y0) < p.r + margin - 1e-9);
+  const far = pillars.filter((p) => !near.includes(p));
+  if (segmentBlocked(far, x0, y0, x1, y1, margin)) return false;
+  // distance to a pillar centre is convex along the path, so a non-negative slope at the start means it never shrinks
+  return near.every((p) => (x1 - x0) * (x0 - p.x) + (y1 - y0) * (y0 - p.y) >= -1e-9);
+}
+
+/** Fireballs and boomerangs stop at pillars; this is the clearance a missile needs on its way to the aim point. */
+const SHOT_MARGIN = 0.2;
 
 /** Decide what a bot does this tick. Pure given (game, brain). */
 export function botInput(g: Game, id: number, b: Brain): Input {
@@ -86,24 +113,39 @@ export function botInput(g: Game, id: number, b: Brain): Input {
   // - Silence (gravity b) stops casting, so it is worth it only against a foe with an attack ready, and even in a
   //   1v1. Entangle (a) needs company to be worth the long cooldown.
   const strike = me.modes.lightning !== "b", recharge = me.modes.boomerang === "b", silence = me.modes.gravity === "b";
+  const shotClear = !segmentBlocked(g.pillars, me.x, me.y, ax, ay, SHOT_MARGIN);
   const ownFireballNear = g.missiles.some((m) => m.owner === id && m.kind === "fireball" && Math.hypot(m.x - lx, m.y - ly) < STRIKE_CLEAR);
   const caster = silence ? foes.filter((f) => hasAttackReady(f) && Math.hypot(f.x - me.x, f.y - me.y) < 11)
     .sort((p, q) => Math.hypot(p.x - me.x, p.y - me.y) - Math.hypot(q.x - me.x, q.y - me.y))[0] : undefined;
   if (ready(me, "lightning") && dist < SPELL_DEFS.lightning.range && roll < 0.5 && !(strike && ownFireballNear)) out.cast = { spell: "lightning", x: lx, y: ly };
   else if (ready(me, "meteor") && dist < SPELL_DEFS.meteor.range && roll < 0.6) out.cast = { spell: "meteor", x: lx + tgt.vx * 0.3, y: ly + tgt.vy * 0.3 };
-  else if (ready(me, "boomerang") && dist < 11 && (recharge || roll < 0.7)) out.cast = { spell: "boomerang", x: ax, y: ay };
+  else if (ready(me, "boomerang") && dist < 11 && shotClear && (recharge || roll < 0.7)) out.cast = { spell: "boomerang", x: ax, y: ay };
   else if (ready(me, "gravity") && silence && caster) out.cast = { spell: "gravity", x: caster.x, y: caster.y };
   else if (ready(me, "gravity") && !silence && dist < 11 && foes.length > 1 && roll < 0.8) out.cast = { spell: "gravity", x: tgt.x, y: tgt.y };
-  else if (ready(me, "fireball") && dist < 16) out.cast = { spell: "fireball", x: ax, y: ay };
+  else if (ready(me, "fireball") && dist < 16 && shotClear) out.cast = { spell: "fireball", x: ax, y: ay };
 
   // 5. move: keep a mid distance, strafe, stay inside the safe ring
   if (b.rng.next() < 0.35) b.strafe = -b.strafe;
   const [ux, uy] = dist < 1e-6 ? [1, 0] : [(tgt.x - me.x) / dist, (tgt.y - me.y) / dist];
   const want = dist > 7 ? 1 : dist < 3.5 ? -1 : 0;
-  let mx = me.x + ux * want * 2 + -uy * b.strafe * 2.5;
-  let my = me.y + uy * want * 2 + ux * b.strafe * 2.5;
-  const md = Math.hypot(mx, my);
-  if (md > safe) { mx = (mx / md) * safe; my = (my / md) * safe; }
+  const aim = (wantV: number, strafeV: number): Vec => {
+    let x = me.x + ux * wantV * 2 + -uy * strafeV * 2.5;
+    let y = me.y + uy * wantV * 2 + ux * strafeV * 2.5;
+    const d = Math.hypot(x, y);
+    if (d > safe) { x = (x / d) * safe; y = (y / d) * safe; }
+    return { x, y };
+  };
+  let { x: mx, y: my } = aim(want, b.strafe);
+  if (g.pillars.length > 0) {
+    // Do not walk into a pillar, and when a pillar blocks our shot at the target, step to where we can see it.
+    const clearPath = (c: Vec): boolean => pathClear(g.pillars, me.x, me.y, c.x, c.y, g.cfg.bodyRadius);
+    const seesTarget = (c: Vec): boolean => !segmentBlocked(g.pillars, c.x, c.y, tgt.x, tgt.y, SHOT_MARGIN);
+    const cands = [[want, b.strafe], [want, -b.strafe], [0, b.strafe], [0, -b.strafe], [1, b.strafe], [1, -b.strafe], [-1, b.strafe], [-1, -b.strafe]]
+      .map(([wv, sv]) => aim(wv!, sv!)).filter(clearPath);
+    const pick = (shotClear ? cands[0] : cands.find(seesTarget)) ?? cands[0];
+    if (pick) ({ x: mx, y: my } = pick);
+    else { mx = me.x; my = me.y; }
+  }
   out.move = { x: mx, y: my };
   return out;
 }
