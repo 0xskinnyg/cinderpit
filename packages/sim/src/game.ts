@@ -1,5 +1,5 @@
 import { emptyLevels, spellCooldown, spellDamage } from "./spellLevels.js";
-import { GHOST_DAMAGE_MUL, RECHARGE_REFUND, SILENCE_SECONDS, emptyModes } from "./spellModes.js";
+import { GHOST_DAMAGE_MUL, HOOK_PULL, RECHARGE_REFUND, SILENCE_SECONDS, emptyModes } from "./spellModes.js";
 import {
   SPELLS,
   type Config, type Game, type Input, type Missile, type SpellDef, type SpellId, type Warlock, type Zone,
@@ -183,6 +183,16 @@ function blast(g: Game, x: number, y: number, r: number, owner: number, dmgAt: (
   }
 }
 
+/** Hook fireball: drag the target toward the owner, stopping at touching distance. */
+function hook(g: Game, t: Warlock, ownerId: number): void {
+  const o = g.warlocks.find((w) => w.id === ownerId && w.alive);
+  if (!o || o.modes.fireball !== "b" || !t.alive) return;
+  const d = Math.hypot(o.x - t.x, o.y - t.y);
+  const step = Math.min(HOOK_PULL, d - g.cfg.bodyRadius * 2);
+  if (!(step > 0)) return;
+  t.x += ((o.x - t.x) / d) * step; t.y += ((o.y - t.y) / d) * step;
+}
+
 function stepMissiles(g: Game): void {
   const dt = g.cfg.dt;
   const keep: Missile[] = [];
@@ -227,6 +237,7 @@ function stepMissiles(g: Game): void {
           m.hitDone = true; m.returning = true; t.stun = 0.8;
         } else gone = true;
         damage(g, t, m.owner, m.dmg, m.vx, m.vy);
+        if (m.kind === "fireball") hook(g, t, m.owner);
         break;
       }
     }

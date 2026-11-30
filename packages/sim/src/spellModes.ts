@@ -15,11 +15,19 @@ export interface ModeDef { name: string; desc: string }
  * - gravity b "Silence": the well does not pull or hurt; foes inside it cannot cast, for SILENCE_SECONDS after they
  *   last touched it. Missiles are still bent by the well.
  * SPEC names no Entangle/Silence spell, so the pair is attached to gravity.
+ * - fireball a "Link": the existing behaviour.
+ * - fireball b "Hook": a fireball that hits a foe also yanks them HOOK_PULL units toward the caster (never closer
+ *   than touching distance, and not at all if the caster is dead). SPEC names no Link/Hook spell, so the pair is
+ *   attached to fireball.
  */
 export const MODE_DEFS: Partial<Record<SpellId, Record<SpellMode, ModeDef>>> = {
   boomerang: {
     a: { name: "Bounce", desc: "Flies out and bounces back to you." },
     b: { name: "Recharge", desc: "Catching it returns 8s of cooldown." },
+  },
+  fireball: {
+    a: { name: "Link", desc: "A plain fireball." },
+    b: { name: "Hook", desc: "Hits drag the foe toward you." },
   },
   gravity: {
     a: { name: "Entangle", desc: "Pulls foes and missiles in and wears foes down." },
@@ -34,6 +42,9 @@ export const MODE_DEFS: Partial<Record<SpellId, Record<SpellMode, ModeDef>>> = {
 export const GHOST_DAMAGE_MUL = 1.2;
 /** Seconds taken off the boomerang cooldown when a Recharge boomerang is caught. */
 export const RECHARGE_REFUND = 8;
+
+/** Distance a Hook fireball drags its target toward the caster. */
+export const HOOK_PULL = 2.5;
 
 /** Seconds a warlock stays silenced after last being inside a Silence well. */
 export const SILENCE_SECONDS = 1.5;

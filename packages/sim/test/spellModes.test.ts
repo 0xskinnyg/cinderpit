@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RECHARGE_REFUND, SILENCE_SECONDS, castSpell, createGame, setMode, step, type Game, type SpellMode } from "../src/index.js";
+import { HOOK_PULL, RECHARGE_REFUND, SILENCE_SECONDS, castSpell, createGame, setMode, step, type Game, type SpellMode } from "../src/index.js";
 
 function countdown(): Game {
   return createGame([{ name: "a" }, { name: "b" }], { cooldownScale: 1 });
@@ -46,7 +46,7 @@ describe("spell modes", () => {
     expect(setMode(g, 0, "nope" as never, "b")).toBe(false);
     expect(setMode(g, 0, "lightning", "c" as never)).toBe(false);
     expect(setMode(g, 9, "lightning", "b")).toBe(false);
-    expect(setMode(g, 0, "fireball", "b")).toBe(false);
+    expect(setMode(g, 0, "blink", "b")).toBe(false);
     expect(g.warlocks[0]!.modes.lightning).toBe("a");
   });
   it("Ghost hits harder and leaves fireballs alone; Strike detonates them", () => {
@@ -133,6 +133,39 @@ describe("spell modes", () => {
     b.x = 12; b.y = 0;
     step(g);
     expect(b.silence).toBe(0);
+  });
+  it("setMode accepts the fireball modes, and only in shop or countdown", () => {
+    const g = countdown();
+    expect(setMode(g, 0, "fireball", "b")).toBe(true);
+    expect(g.warlocks[0]!.modes.fireball).toBe("b");
+    const f = fight();
+    expect(setMode(f, 0, "fireball", "b")).toBe(false);
+    expect(f.warlocks[0]!.modes.fireball).toBe("a");
+  });
+  it("Hook drags the target toward the caster, Link does not, and the pull stops at touching distance", () => {
+    const run = (mode: SpellMode, bx: number, killOwner = false): { bx: number; hp: number; state: string } => {
+      const g = fight();
+      const [a, b] = g.warlocks;
+      g.phase = "shop"; setMode(g, 0, "fireball", mode); g.phase = "fight";
+      a!.x = 0; a!.y = 0; b!.x = bx; b!.y = 0; b!.vx = 0; b!.vy = 0;
+      g.missiles.push({ id: 997, kind: "fireball", owner: 0, x: bx - 0.5, y: 0, vx: 11, vy: 0, r: 0.4, dmg: 5, life: 5, tx: bx, ty: 0, returning: false, hitDone: false });
+      if (killOwner) a!.alive = false;
+      const hp = b!.hp;
+      step(g);
+      expect(g.missiles.some((m) => m.id === 997)).toBe(false);
+      return { bx: b!.x, hp: hp - b!.hp, state: JSON.stringify(g) };
+    };
+    const link = run("a", 10), hk = run("b", 10);
+    expect(link.hp).toBeGreaterThan(0);
+    expect(hk.hp).toBeCloseTo(link.hp, 5);
+    expect(link.bx).toBeGreaterThan(9.9);
+    expect(hk.bx).toBeLessThan(link.bx - HOOK_PULL + 0.5);
+    // close target: never dragged past touching distance
+    const near = run("b", 2.5);
+    expect(near.bx).toBeGreaterThanOrEqual(2 * fight().cfg.bodyRadius - 1e-9);
+    // dead owner: no pull
+    expect(run("b", 10, true).bx).toBeGreaterThan(9.9);
+    expect(run("b", 10).state).toBe(hk.state);
   });
   it("is deterministic", () => {
     expect(strike("b").state).toBe(strike("b").state);
