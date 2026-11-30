@@ -372,4 +372,65 @@ describe("Room betting lobby", () => {
       expect(r.playerIds).toEqual([1]);
     });
   });
+
+  describe("ultimate (scourge)", () => {
+    function fighting(): Room {
+      const r = new Room({ seed: 1, seats: 2 });
+      r.join(1, "a"); r.join(2, "b");
+      r.start(1);
+      let t = 0;
+      r.advance(t);
+      while (r.game!.phase !== "fight") r.advance((t += TICK_MS));
+      const [a, b] = r.game!.warlocks;
+      a!.x = 0; a!.y = 0; b!.x = 2; b!.y = 0;
+      for (const w of r.game!.warlocks) { w.vx = 0; w.vy = 0; w.dest = null; }
+      (r as unknown as { t: number }).t = t;
+      return r;
+    }
+    const tickOnce = (r: Room): Map<number, ServerMessage[]> => {
+      const x = r as unknown as { t: number };
+      return r.advance((x.t += TICK_MS));
+    };
+    const scourgeCasts = (out: Map<number, ServerMessage[]>): number =>
+      (out.get(1) ?? []).flatMap((m) => (m.type === "events" ? m.events : []))
+        .filter((e) => e.type === "cast" && e.spell === "scourge").length;
+
+    it("reaches the sim and knocks back a foe in range", () => {
+      const r = fighting();
+      const foe = r.game!.warlocks[1]!;
+      r.queueInput(1, 1, { cast: { spell: "scourge", x: 0, y: 0 } });
+      tickOnce(r);
+      expect(foe.hp).toBeLessThan(100);
+      expect(foe.vx).toBeGreaterThan(0);
+      expect(r.game!.warlocks[0]!.cd.scourge).toBeGreaterThan(0);
+    });
+
+    it("drops an unknown spell id without effect", () => {
+      const r = fighting();
+      r.queueInput(1, 1, { cast: { spell: "doom" as never, x: 0, y: 0 } });
+      expect(scourgeCasts(tickOnce(r))).toBe(0);
+      expect(r.game!.warlocks[1]!.hp).toBe(100);
+    });
+
+    it("two different casts queued in one tick: only the last one takes effect", () => {
+      const r = fighting();
+      r.queueInput(1, 1, { cast: { spell: "scourge", x: 0, y: 0 } });
+      r.queueInput(1, 2, { cast: { spell: "fireball", x: 5, y: 0 } });
+      const casts = (tickOnce(r).get(1) ?? [])
+        .flatMap((m) => (m.type === "events" ? m.events : []))
+        .filter((e) => e.type === "cast");
+      expect(casts).toHaveLength(1);
+      expect(casts[0]).toMatchObject({ type: "cast", spell: "fireball", by: 0 });
+      expect(r.game!.warlocks[0]!.cd.scourge).toBe(0);
+      expect(r.game!.warlocks[1]!.hp).toBe(100);
+    });
+
+    it("blocks a second cast while the sim cooldown runs", () => {
+      const r = fighting();
+      r.queueInput(1, 1, { cast: { spell: "scourge", x: 0, y: 0 } });
+      tickOnce(r);
+      r.queueInput(1, 2, { cast: { spell: "scourge", x: 0, y: 0 } });
+      expect(scourgeCasts(tickOnce(r))).toBe(0);
+    });
+  });
 });
