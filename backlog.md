@@ -193,3 +193,4 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
 - [ ] CIN-39 Increase map size, Add obstacles (pillars, stones that you can use to body block spells like fireball (lightning from the sky still hits if the user is on the spell area)
 - [ ] CIN-40 Add multiplayer PvP with the pre-game lobby (check ASK3)
 - [ ] CIN-44 Get Started To start counting visitors and page views, follow these steps. Next.js 1 Install our package Start by installing @vercel/analytics in your existing project. npm yarn pnpm npm i @vercel/analytics 2 Add the React component Import and use t
+- [ ] CIN-45 Fix index-CVo6xNsU.js:1 WebSocket connection to 'wss://cinderpit.vercel.app/' failed:
