@@ -163,6 +163,25 @@ describe("Hub", () => {
     expect(a.of("snap").at(-1)!.ack).toBe(1);
   });
 
+  it("routes mode to the room: error outside a room, error before the match, accepted once started", () => {
+    const { hub, client } = setup();
+    const solo = client("sam");
+    solo.say({ type: "mode", spell: "lightning", mode: "b" });
+    expect(solo.last()).toMatchObject({ type: "error", code: "not_in_room" });
+    const a = client("ann");
+    const b = client("bob");
+    a.say({ type: "create" });
+    b.say({ type: "join", code: a.of("lobby")[0]!.code });
+    b.say({ type: "mode", spell: "lightning", mode: "b" });
+    hub.advance(0);
+    expect(b.of("error").at(-1)).toMatchObject({ type: "error", code: "not_shop" });
+    a.say({ type: "ready" });
+    const n = a.sent.length;
+    a.say({ type: "mode", spell: "lightning", mode: "b" });
+    hub.advance(0);
+    expect(a.sent.slice(n).filter((m) => m.type === "error")).toHaveLength(0);
+  });
+
   it("ready or input outside a room: error or ignored", () => {
     const { client } = setup();
     const a = client("ann");

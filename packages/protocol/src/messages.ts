@@ -7,6 +7,9 @@ const spell = z.enum(["fireball", "lightning", "meteor", "blink", "boomerang", "
 /** Must equal ITEM_IDS in @cinderpit/sim (checked by a test in apps/server). */
 export const ITEM_IDS_WIRE = ["armour", "boots", "ring"] as const;
 const item = z.enum(ITEM_IDS_WIRE);
+/** Must equal SPELL_MODES in @cinderpit/sim (checked by a test in apps/server). */
+export const SPELL_MODES_WIRE = ["a", "b"] as const;
+const spellMode = z.enum(SPELL_MODES_WIRE);
 const vec = z.object({ x: num, y: num }).strict();
 
 export const PlayerInfo = z.object({ id: int, name: z.string().max(32), color: int.optional(), bot: z.boolean().optional() }).strict();
@@ -54,6 +57,7 @@ export const ClientMessage = z.discriminatedUnion("type", [
     cast: z.object({ spell, x: num, y: num }).strict().optional(),
   }).strict(),
   z.object({ type: z.literal("buy"), item }).strict(),
+  z.object({ type: z.literal("mode"), spell, mode: spellMode }).strict(),
   z.object({ type: z.literal("ping"), t: num }).strict(),
   z.object({ type: z.literal("authStart"), pubkey: Base58Pubkey }).strict(),
   z.object({ type: z.literal("authProve"), pubkey: Base58Pubkey, signature: Base64Signature }).strict(),

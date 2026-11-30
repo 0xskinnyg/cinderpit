@@ -129,3 +129,40 @@ describe("Hub buy", () => {
     expect(s.sent.some((m) => m.type === "shop")).toBe(true);
   });
 });
+
+describe("Room chooseMode", () => {
+  it("sets the mode in the shop and during the countdown", () => {
+    const r = shopRoom(); toShop(r);
+    expect(r.chooseMode(1, "lightning", "b")).toBe(true);
+    expect(r.game!.warlocks[0]!.modes.lightning).toBe("b");
+    r.game!.phase = "countdown";
+    expect(r.chooseMode(1, "lightning", "a")).toBe(true);
+    expect(r.game!.warlocks[0]!.modes.lightning).toBe("a");
+  });
+
+  it("rejects a spell with no second mode, and an unknown spell or mode", () => {
+    const r = shopRoom(); toShop(r);
+    expect(r.chooseMode(1, "blink", "b")).toBe(false);
+    expect(r.drain().get(1)![0]).toMatchObject({ type: "error", code: "bad_mode" });
+    expect(r.chooseMode(1, "nuke" as never, "b")).toBe(false);
+    expect(r.chooseMode(1, "lightning", "z" as never)).toBe(false);
+    expect(r.game!.warlocks[0]!.modes.blink).toBe("a");
+  });
+
+  it("rejects a choice during the fight", () => {
+    const r = shopRoom();
+    r.game!.phase = "fight";
+    expect(r.chooseMode(1, "lightning", "b")).toBe(false);
+    expect(r.drain().get(1)![0]).toMatchObject({ type: "error", code: "bad_mode" });
+    expect(r.game!.warlocks[0]!.modes.lightning).toBe("a");
+  });
+
+  it("rejects before the match starts, and ignores unknown players", () => {
+    const r = new Room({ seed: 1 });
+    r.join(1, "a");
+    expect(r.chooseMode(1, "lightning", "b")).toBe(false);
+    expect(r.drain().get(1)!.at(-1)).toMatchObject({ type: "error", code: "not_shop" });
+    expect(r.chooseMode(9, "lightning", "b")).toBe(false);
+    expect(r.drain().get(9)).toBeUndefined();
+  });
+});

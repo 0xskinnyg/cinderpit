@@ -278,6 +278,11 @@ export class Hub {
         s.room.buy(s.id, m.item);
         return;
       }
+      case "mode": {
+        if (!s.room) return this.fail(s, "not_in_room", "not in a room");
+        s.room.chooseMode(s.id, m.spell, m.mode);
+        return;
+      }
       default:
         this.fail(s, "unsupported", "message not supported");
     }

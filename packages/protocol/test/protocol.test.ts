@@ -26,6 +26,7 @@ const samples: Message[] = [
   },
   { type: "events", tick: 9, events: [{ type: "cast", spell: "blink", by: 1, x: 1, y: 1 }, { type: "death", id: 2, by: 1, lava: false }] },
   { type: "buy", item: "boots" },
+  { type: "mode", spell: "lightning", mode: "b" },
   { type: "shop", gold: 3, items: ["armour", "ring"], secondsLeft: 27.5 },
   { type: "end", winner: 1 },
   { type: "pong", t: 12.5 },
@@ -61,6 +62,16 @@ describe("protocol codec", () => {
     expect(decode('{"type":"ping","t":1e999}').ok).toBe(false);
     expect(decode('{"type":"ping","t":"1"}').ok).toBe(false);
     expect(decode('{"type":"input","seq":1.5}').ok).toBe(false);
+  });
+
+  it("rejects bad mode messages", () => {
+    expect(decode('{"type":"mode","spell":"nuke","mode":"a"}').ok).toBe(false);
+    expect(decode('{"type":"mode","spell":"lightning","mode":"c"}').ok).toBe(false);
+    expect(decode('{"type":"mode","spell":"lightning"}').ok).toBe(false);
+    expect(decode('{"type":"mode","mode":"a"}').ok).toBe(false);
+    expect(decode('{"type":"mode","spell":"lightning","mode":"a","extra":1}').ok).toBe(false);
+    const big = JSON.stringify({ type: "mode", spell: "lightning", mode: "a", pad: "x".repeat(MAX_MESSAGE_BYTES) });
+    expect(decode(big).ok).toBe(false);
   });
 
   it("rejects bad buy and shop messages", () => {
