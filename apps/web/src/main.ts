@@ -91,6 +91,7 @@ function syncOnline(nowMs: number): void {
     countdownStartedAt ??= nowMs;
     if (secondsLeft(countdownStartedAt, nowMs) === 0) session?.dispatch({ type: "action", action: "countdownDone" });
   } else countdownStartedAt = null;
+  if (st?.kind === "shop") { shopItems = st.items; match?.setItems(st.items); }
   if (st?.kind === "shop") shopScreen.setState({ gold: st.gold, items: st.items, secondsLeft: st.secondsLeft }); else shopScreen.hide();
   if (match && st?.kind !== "countdown" && st?.kind !== "playing" && st?.kind !== "shop") dropMatch();
 }
@@ -112,12 +113,14 @@ function leaveOnline(): void { session?.dispatch({ type: "action", action: "leav
 
 // The live online match, from `start` until the match ends or we leave. Snapshots feed it as they arrive.
 let match: OnlineMatch | null = null;
+/** Items from the latest shop state: they decide whether an online F cast is predicted. */
+let shopItems: readonly string[] = [];
 function onServerMessage(msg: ServerMessage): void {
-  if (msg.type === "start") { shopScreen.modes = {}; const id = session?.flow.playerId; if (id != null) match = new OnlineMatch(msg, id); }
+  if (msg.type === "start") { shopScreen.modes = {}; const id = session?.flow.playerId; if (id != null) match = new OnlineMatch(msg, id, shopItems); }
   else if (msg.type === "snap") match?.onSnap(msg, performance.now());
   else if (msg.type === "events" && match) fx.events(match.game, msg.events);
 }
-function dropMatch(): void { if (match) { match = null; newGame(false); } }
+function dropMatch(): void { shopItems = []; if (match) { match = null; newGame(false); } }
 /** True while an online match is being played: input goes to the server and the sim is not stepped. */
 function inMatch(): boolean { return mode === "online" && match !== null && session?.flow.state.kind === "playing"; }
 
