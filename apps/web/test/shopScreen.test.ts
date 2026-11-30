@@ -43,6 +43,15 @@ describe("ShopScreen", () => {
     expect(s.buy(2)).toBe(true);
     expect(sent).toEqual([{ type: "buy", item: "ring" }]);
   });
+  it("lists scourge as slot 4 and buys it when affordable", () => {
+    const { s, sent } = setup();
+    s.setState({ gold: 30, items: [], secondsLeft: 10 });
+    expect(lines(s).join("\n")).toContain("[4] SCOURGE");
+    expect(s.buy(3)).toBe(true);
+    expect(sent).toEqual([{ type: "buy", item: "scourge" }]);
+    s.setState({ gold: 30, items: ["scourge"], secondsLeft: 10 });
+    expect(s.buy(3)).toBe(false);
+  });
 });
 
 describe("ShopScreen modes", () => {
@@ -66,6 +75,6 @@ describe("ShopScreen modes", () => {
     const l = lines(s);
     expect(l).toContain("MODES");
     expect(l.some((x) => x.includes("LIGHTNING") && x.includes("Strike / <Ghost>"))).toBe(true);
-    expect(l.some((x) => x.includes("[4] FIREBALL") && x.includes("<Link> / Hook"))).toBe(true);
+    expect(l.some((x) => x.includes("[5] FIREBALL") && x.includes("<Link> / Hook"))).toBe(true);
   });
 });

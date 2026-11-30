@@ -1,6 +1,6 @@
 import type { Warlock } from "./types.js";
 
-export const ITEM_IDS = ["armour", "boots", "ring"] as const;
+export const ITEM_IDS = ["armour", "boots", "ring", "scourge"] as const;
 export type ItemId = (typeof ITEM_IDS)[number];
 
 export const START_GOLD = 20;
@@ -19,6 +19,8 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   armour: { cost: 15 },
   boots: { cost: 10 },
   ring: { cost: 12 },
+  /** The Scourge ultimate (F). Owning it is not yet required to cast it. */
+  scourge: { cost: 25 },
 };
 
 export type BuyResult =

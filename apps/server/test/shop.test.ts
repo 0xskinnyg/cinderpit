@@ -50,6 +50,19 @@ describe("Room shop", () => {
     expect(r.drain().get(9)).toBeUndefined();
   });
 
+  it("sells the scourge ultimate, and rejects other ultimates as unknown items", () => {
+    const r = shopRoom(); toShop(r);
+    r.game!.warlocks[0]!.gold = 30;
+    expect(r.buy(1, "scourge")).toBe(true);
+    expect(r.game!.warlocks[0]!.items).toEqual(["scourge"]);
+    expect(r.game!.warlocks[0]!.gold).toBe(5);
+    r.drain();
+    expect(r.buy(1, "scourge")).toBe(false);
+    expect(r.drain().get(1)![0]).toMatchObject({ code: "already_owned" });
+    expect(r.buy(1, "meteorstorm")).toBe(false);
+    expect(r.drain().get(1)![0]).toMatchObject({ code: "unknown_item" });
+  });
+
   it("rejects an unaffordable purchase", () => {
     const r = shopRoom(); toShop(r);
     r.game!.warlocks[0]!.gold = 5;
