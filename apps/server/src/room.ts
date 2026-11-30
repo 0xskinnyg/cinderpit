@@ -1,4 +1,4 @@
-import { botInput, createBrain, createGame, shopBuy, setMode, shopSeconds, snapshot, step, SPELLS } from "@cinderpit/sim";
+import { botInput, createBrain, createGame, hasItem, shopBuy, setMode, shopSeconds, snapshot, step, SPELLS } from "@cinderpit/sim";
 import type { Brain, Game, Input, MatchRecord, PlayerSpec, Snapshot, SpellId, SpellMode } from "@cinderpit/sim";
 import { BET_PRESET_LAMPORTS } from "@cinderpit/protocol";
 import type { ServerMessage } from "@cinderpit/protocol";
@@ -229,7 +229,14 @@ export class Room {
     const m = this.members.find((x) => x.id === playerId);
     if (!m || !this.started) return;
     m.seq = seq;
-    m.pending = input;
+    m.pending = input.cast && this.lacksUltimate(m, input.cast.spell) ? { ...input, cast: undefined } : input;
+  }
+
+  /** True when `spell` is an ultimate sold in the shop that this player has not bought. */
+  private lacksUltimate(m: Member, spell: SpellId): boolean {
+    if (spell !== "scourge") return false;
+    const w = this.game?.warlocks.find((x) => x.id === m.warlock);
+    return !w || !hasItem(w, "scourge");
   }
 
   /** Buy an item for a player. Only valid in the shop phase; failures send an `error` to that player. */
