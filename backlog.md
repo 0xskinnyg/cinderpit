@@ -170,6 +170,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   Roboto: first piece merged. Still to do: The Entangle or Silence and Link or Hook pairs. Modes in the snapshot and client sync. Choosing a mode through the protocol and the server Room. The shop UI for choosing modes. Bots using modes.
   Roboto: first piece merged. Still to do: The other three pairs (Bounce or Recharge, Entangle or Silence, Link or Hook). Modes in the snapshot and client sync. Choosing a mode through the protocol and the server Room. The shop UI for choosing modes and bots using modes.
 - [ ] G4 Ultimates on F (Scourge family)
+  Roboto: first piece merged. Still to do: Not done: the F hotkey binding in the web client and the cast input for it. Also not done: the server Room accepting scourge and rejecting other ultimates. Ultimates are not yet in the shop, with no gold cost or buy flow. The rest of the Scourge family has no members yet. Nothing shows the ultimate
 - [ ] G5 Pillars and terrain types (ice, platform)
 - [ ] G6 Sound (WebAudio synth), settings, key rebinding
 - [ ] G7 Themes: ember, ice, void, CRT
