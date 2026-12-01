@@ -10,6 +10,7 @@ must pass, every guard has a test, no real network in tests (loopback 127.0.0.1 
 ## Priority now: online PvP in production (SPEC section 7)
 
 - [ ] ASK-11 I cant control my own character on online gameplay. ALso add the option to add/remove bots (and not just have them fill all maps)
+  Roboto: first piece merged. Still to do: The manual browser check that online control of your own warlock works. It needs a person to run it.
   Roboto: first piece merged. Still to do: The bot option. The host can add and remove bots in the lobby, so bots no longer fill every seat. That needs a protocol message (for example setBots {count}), a Room change (the bot count replaces automatic fill-to-4), a lobby UI control and tests. The manual browser check that online control works
 - [x] ASK-9 Deploy the game server with one command. Add scripts/deploy-server.sh: check flyctl is installed (print the macOS and Linux install line if not), run fly auth login if not signed in, create the app from fly.toml if it does not exist (fly launch --copy-config --no-deploy), fly deploy, read the app hostname, run pnpm smoke:prod against https://HOST with VITE_SERVER_URL=wss://HOST, and print exactly the one setting the owner adds in Vercel (VITE_SERVER_URL=wss://HOST) and to redeploy the web client (done: the server now runs as a Vercel Function at /ws, see docs/DEPLOY.md; owner confirms with pnpm smoke:prod https://cinderpit.vercel.app)
 - [x] ASK-10 Play online from this computer with a public link, no accounts (after - ASK-9). Add scripts/play-online.sh: pull the latest main into a private copy outside the working folder, pnpm install and build (tolerate the pnpm 10 ERR_PNPM_IGNORED_BUILDS message and nothing else), start apps/server with PORT and WEB_DIST_DIR=apps/web/dist, wait for /healthz, then open a public https link with cloudflared tunnel (fall back to ssh -R 80:localhost:PORT nokey@localhost.run) and print it; NO_TUNNEL=1 skips th (not needed: online play runs on Vercel)
@@ -220,3 +221,19 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
 - [x] CIN-45 Fix index-CVo6xNsU.js:1 WebSocket connection to 'wss://cinderpit.vercel.app/' failed: (done: the server now runs as a Vercel Function at /ws, see docs/DEPLOY.md; owner confirms with pnpm smoke:prod https://cinderpit.vercel.app)
   Roboto: first piece merged. Still to do: The owner must set VITESERVERURL and ALLOWEDORIGINS in Vercel and Fly, deploy the server and redeploy the web client. This change only turns the opaque failure into a clear message.
 - [x] CIN-46 Deploy the server to Vercel and configure vite server url (done: the server now runs as a Vercel Function at /ws, see docs/DEPLOY.md; owner confirms with pnpm smoke:prod https://cinderpit.vercel.app)
+- [ ] CIN-50 [bug] Vercel deployment pnpm test error
+  apps/web/test/soloConfig.test.ts (1 test) 10ms
+  ✓ apps/server/test/itemIds.test.ts (2 tests) 3ms
+  ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+  Test Files  1 failed | 83 passed (84)
+  Tests  1 failed | 862 passed (863)
+  FAIL  apps/server/test/vercelEntry.test.ts > the committed Vercel Function, api/ws.mjs > runs on its own: the production smoke check passes against it (healthz, WebSocket, first snapshot)
+  AssertionError: expected [ 'healthz:true', …(2) ] to deeply equal [ 'healthz:true', …(2) ]
+  - Expected
+  + Received
+  [
+  "healthz:true",
+  "websocket:true",
+  -   "snapshot:true",
+  +   "snapshot:false",
+  ]
