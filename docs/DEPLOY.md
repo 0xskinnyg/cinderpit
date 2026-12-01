@@ -5,11 +5,26 @@ Two parts, two homes:
 | part | where | why |
 | --- | --- | --- |
 | Web client (the game in the browser, single player vs bots) | **Vercel**, static | Instant, global CDN, preview URL per branch |
-| Game server (online PvP, WebSockets, 30 Hz rooms) | **Fly.io** or any VPS (see backlog O11) | Needs one long-lived process per set of rooms |
+| Game server (online PvP, WebSockets, 30 Hz rooms) | **Vercel Function** (`api/ws.mjs`) for now; **Fly.io** or any VPS when it needs to scale | One deploy, one URL, no server to run yourself |
 
-Vercel Functions can now serve WebSockets, but a connection ends when the function reaches its maximum duration,
-reconnects may land on another instance, and room state would have to live in an external store. A 30 Hz
-authoritative room loop is a poor fit for that, so the game server stays on a plain Node host.
+## Game server on Vercel (current)
+
+The same server code runs as a Vercel Function: `api/ws.mjs` is a bundle of `apps/server/src/vercel.ts`, and
+`vercel.json` routes `/ws`, `/healthz` and `/metrics` to it. The web client connects to `wss://<your-site>/ws` by default,
+so there is nothing to configure: push to `main` and Vercel redeploys both.
+
+- The Vercel project's Root Directory must be the repo root (so `api/` is found).
+- `api/ws.mjs` is committed. After any change under `apps/server` or the packages it uses, run `pnpm build:api` and commit
+  the result (a test fails if it is stale).
+- Players are limited per IP from `X-Forwarded-For`, because every socket arrives from Vercel's proxy.
+- Check it: `pnpm smoke:prod https://<your-site>.vercel.app`.
+
+Limits to know about (Vercel Functions WebSockets are in beta):
+
+- A connection ends at the plan's maximum duration (Hobby 300 s, Pro 800 s, Enterprise 1800 s). The client reconnects on its own,
+  but a long match on Hobby will see a reconnect.
+- Rooms live in one function instance's memory. If a player reconnects to another instance, or the instance is recycled, the room is gone.
+  That is fine for friends and testing; it is the reason to move to Fly (below) before real traffic.
 
 ## Web on Vercel, first time (about two minutes)
 
@@ -39,12 +54,11 @@ command ran `pnpm build` (not `vite build` alone), since the `index.html` is pro
 ## Pointing the web client at the game server (after O4 and O8)
 
 Set `VITE_SERVER_URL=wss://your-server.example.com` in the Vercel project's environment variables and redeploy.
-Without `VITE_SERVER_URL` on a `*.vercel.app` host, the online menu shows "ONLINE SERVER NOT CONFIGURED" and opens no socket.
-Without it, the client uses the page's own host.
+Without it, the client connects to the page's own host at `/ws` (on Vercel, the server function above).
 
 ## Owner's checklist: go live and smoke check
 
-The Fly deploy needs your Fly account, so these steps are instructions only; nothing here is run by the repo's automation.
+Only needed to move off the Vercel function. The Fly deploy needs your Fly account, so these steps are instructions only; nothing here is run by the repo's automation.
 
 1. Deploy the image to Fly: `fly launch --no-deploy --copy-config` (first time), then `fly deploy`.
 2. Set `ALLOWED_ORIGINS` on Fly to the Vercel site origin (for example `https://your-site.vercel.app`, no trailing slash) in `fly.toml` `[env]`, then `fly deploy` again.
