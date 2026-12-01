@@ -9,8 +9,8 @@ function fight(n = 2, cfg = {}): Game {
 const run = (g: Game, secs: number, inp: Record<number, Input> = {}) => { for (let i = 0; i < secs / g.cfg.dt; i++) step(g, inp); };
 
 describe("setup", () => {
-  it("starts radius at 9 + sqrt(players)", () => {
-    expect(createGame([{ name: "a" }, { name: "b" }, { name: "c" }, { name: "d" }]).radius).toBeCloseTo(11);
+  it("starts radius at 1.3 * (9 + sqrt(players))", () => {
+    expect(createGame([{ name: "a" }, { name: "b" }, { name: "c" }, { name: "d" }]).radius).toBeCloseTo(14.3);
   });
   it("counts down before fight", () => {
     const g = createGame([{ name: "a" }, { name: "b" }]);
