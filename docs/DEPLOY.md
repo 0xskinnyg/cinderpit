@@ -83,6 +83,18 @@ npx vercel@latest docs search "monorepo build settings"
 npx vercel@latest kb search "environment variables"
 ```
 
+## Desktop build (Steam)
+
+The Electron shell lives in `apps/desktop`. It loads `apps/web/dist/index.html` and starts Steam through `steamworks.js`; if Steam is not running the game still opens, without lobbies or achievements.
+
+```
+pnpm build                              # web bundle first
+pnpm --filter @cinderpit/desktop start  # bundle main + preload to apps/desktop/dist, run in Electron
+pnpm --filter @cinderpit/desktop dist   # installers into apps/desktop/release (config: electron-builder.json)
+```
+
+Set `STEAM_APP_ID` to your app id (the default test id 480 is used by steamworks.js otherwise). The root `pnpm build` does not build or launch Electron. Lobby wiring and the check inside Steam are still open (see `backlog.md`, G8).
+
 ## Game server: Docker image
 
 The `Dockerfile` builds the web bundle with pnpm, then copies a production-only server tree
