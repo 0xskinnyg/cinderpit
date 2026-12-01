@@ -242,7 +242,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   -   "snapshot:true",
   +   "snapshot:false",
   ]
-- [ ] IMP-1 Stop the two slow full-match tests from timing out
+- [x] IMP-1 Stop the two slow full-match tests from timing out
   Evidence: `apps/agent/test/agentClient.test.ts:44` ("plays a full match with valid inputs and receives end") and `apps/server/test/hub.test.ts:233` ("drops a room once its match has ended") failed on the 5000 ms default timeout during the G2 run. Pass an explicit timeout of 30000 ms as the last argument to those two `it` calls. Do this per test and don't change the global config. Done when `pnpm test` passes. Run it twice to check it isn't flaky.
 - [ ] IMP-2 Fix the transport leak when `NetClient.connect()` is called twice
   Evidence: `apps/web/src/net.ts:78` (`connect()` calls `open_()` without closing the current transport). A reviewer noted this and it was never fixed. In `connect()`, close and detach any existing transport first, and ignore events from the old one. Add a test in `apps/web/test/net.test.ts` with a fake transport. Calling `connect()` twice must close the first transport and leave only one open. Done when that test passes and `pnpm typecheck && pnpm test` pass.
