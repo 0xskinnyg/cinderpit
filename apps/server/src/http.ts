@@ -6,6 +6,8 @@ export interface HttpDeps {
   metrics: Metrics;
   gauges: () => Gauges;
   read: StaticReader;
+  /** Every plain HTTP request that is not /metrics answers "ok". For a host that sends only this server's own routes to it (Vercel Functions). */
+  healthAnywhere?: boolean;
 }
 
 /** Routes one HTTP request: /healthz, /metrics, everything else is the web bundle. Pure. */
@@ -17,7 +19,7 @@ export function routeHttp(method: string, url: string, deps: HttpDeps): StaticRe
     headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
     body: method === "HEAD" ? "" : body,
   });
-  if (path === "/healthz") return text("ok\n");
   if (path === "/metrics") return text(deps.metrics.render(deps.gauges()));
+  if (path === "/healthz" || deps.healthAnywhere) return text("ok\n");
   return handleStatic(method, url, deps.read);
 }

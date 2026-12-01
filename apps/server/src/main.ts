@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import type { Server } from "node:http";
+import type { IncomingMessage, Server } from "node:http";
 import { readFileSync, statSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { WebSocketServer } from "ws";
@@ -28,9 +28,30 @@ export function fsReader(root: string): StaticReader {
   };
 }
 
+/**
+ * The address a connection counts against for the per-IP limit. Behind a proxy (Vercel) the socket's own address is the proxy's,
+ * so every player would share one budget: the caller says where the real address is.
+ */
+export type ClientIp = (req: IncomingMessage) => string;
+
+export const socketIp: ClientIp = (req) => req.socket.remoteAddress ?? "unknown";
+
+/** The first address of `X-Forwarded-For`, which the platform sets itself (a client's own copy of the header is replaced, not kept). */
+export const forwardedIp: ClientIp = (req) => {
+  const v = req.headers["x-forwarded-for"];
+  const first = (Array.isArray(v) ? v[0] : v)?.split(",")[0]?.trim();
+  return first || socketIp(req);
+};
+
 export interface StartOptions {
   config: ServerConfig;
   distDir: string;
+  /** Where the web bundle is read from. Default: files under `distDir`. A host that serves the bundle itself passes `() => null`. */
+  read?: StaticReader;
+  /** Default: the socket's address. */
+  clientIp?: ClientIp;
+  /** See HttpDeps.healthAnywhere. */
+  healthAnywhere?: boolean;
   logger?: Logger;
   /** Called with how long each server loop tick took (ms). */
   onTickMs?: (ms: number) => void;
@@ -46,7 +67,10 @@ export interface Running {
   close(): void;
 }
 
-export function startServer(opts: StartOptions): Promise<Running> {
+/** Everything a server is, without listening on a port: a host that listens for it (Vercel Functions) takes `server` as it is. */
+export type Built = Omit<Running, "port"> & { stop(): void };
+
+export function buildServer(opts: StartOptions): Built {
   const { config } = opts;
   const metrics = new Metrics();
   const logger = opts.logger ?? createLogger((l) => process.stdout.write(l + "\n"), () => Date.now());
@@ -83,9 +107,10 @@ export function startServer(opts: StartOptions): Promise<Running> {
     },
   });
   const tickClock = opts.tickClock ?? (() => performance.now());
-  const read = fsReader(opts.distDir);
+  const read = opts.read ?? fsReader(opts.distDir);
+  const clientIp = opts.clientIp ?? socketIp;
   const server = createServer((req, res) => {
-    const r = routeHttp(req.method ?? "GET", req.url ?? "/", { metrics, gauges: () => ({ rooms: hub.roomCount, players: hub.playerCount }), read });
+    const r = routeHttp(req.method ?? "GET", req.url ?? "/", { metrics, gauges: () => ({ rooms: hub.roomCount, players: hub.playerCount }), read, ...(opts.healthAnywhere ? { healthAnywhere: true } : {}) });
     res.writeHead(r.status, r.headers);
     res.end(r.body);
   });
@@ -94,7 +119,7 @@ export function startServer(opts: StartOptions): Promise<Running> {
     const origin = req.headers.origin;
     const conn = hub.connect(
       { send: (t) => ws.send(t), close: (c, r) => ws.close(c, r) },
-      { ip: req.socket.remoteAddress ?? "unknown", ...(origin !== undefined ? { origin } : {}) },
+      { ip: clientIp(req), ...(origin !== undefined ? { origin } : {}) },
     );
     ws.on("message", (data) => conn.message(data.toString()));
     ws.on("close", () => conn.close());
@@ -106,21 +131,32 @@ export function startServer(opts: StartOptions): Promise<Running> {
     hub.advance(Date.now());
     opts.onTickMs?.(tickClock() - t0);
   }, TICK_MS);
+  return {
+    server, hub, metrics,
+    stop: () => {
+      clearInterval(timer);
+      hub.shutdown();
+      wss.close();
+    },
+    close: () => {
+      clearInterval(timer);
+      hub.shutdown();
+      wss.close();
+      server.close();
+    },
+  };
+}
+
+export function startServer(opts: StartOptions): Promise<Running> {
+  const { config } = opts;
+  const logger = opts.logger ?? createLogger((l) => process.stdout.write(l + "\n"), () => Date.now());
+  const built = buildServer({ ...opts, logger });
   return new Promise((ok) => {
-    server.listen(config.port, () => {
-      const addr = server.address();
+    built.server.listen(config.port, () => {
+      const addr = built.server.address();
       const port = typeof addr === "object" && addr ? addr.port : config.port;
       logger.log("listening", { port });
-      ok({
-        server, hub, metrics,
-        port: () => port,
-        close: () => {
-          clearInterval(timer);
-          hub.shutdown();
-          wss.close();
-          server.close();
-        },
-      });
+      ok({ server: built.server, hub: built.hub, metrics: built.metrics, port: () => port, close: built.close });
     });
   });
 }

@@ -39,4 +39,11 @@ describe("routeHttp", () => {
     expect(routeHttp("GET", "/metrics?x=1", deps).body).toContain("cinderpit_players 3");
     expect(routeHttp("GET", "/nothing.js", deps).status).toBe(404);
   });
+  it("healthAnywhere: a host that sends only this server's own routes gets ok for any plain request, but /metrics still works", () => {
+    const d = { ...deps, healthAnywhere: true };
+    expect(routeHttp("GET", "/api/ws", d).body).toBe("ok\n");
+    expect(routeHttp("GET", "/anything", d).status).toBe(200);
+    expect(routeHttp("GET", "/metrics", d).body).toContain("cinderpit_players 3");
+    expect(routeHttp("GET", "/anything", deps).status).toBe(404); // off by default
+  });
 });
