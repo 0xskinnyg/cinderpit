@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ServerMessage } from "@cinderpit/protocol";
 import { createGame } from "@cinderpit/sim";
 import { OnlineMatch, matchOverlay, warlockIdFor, withoutUnownedUltimate } from "../src/onlineMatch.js";
+import { drawBanner, type Screen } from "../src/hud.js";
 import { initialFlow } from "../src/onlineFlow.js";
 import type { Snap } from "../src/snapshotBuffer.js";
 
@@ -122,5 +123,18 @@ describe("warlockIdFor", () => {
     expect(m.game.warlocks.some((w) => w.id === m.myId)).toBe(true);
     m.onSnap({ type: "snap", tick: 1, ack: 0, warlocks: [wl(0, -3), wl(1, 2)], missiles: [], zones: [], arena: { radius: 9 } }, 1000);
     expect(m.view(1200).warlocks.find((w) => w.id === 1)).toBeDefined();
+  });
+
+  it("phaseT counts seconds from the first view, so the FIGHT banner ends after 3 s", () => {
+    const m = new OnlineMatch(start, 3);
+    expect(m.view(5000).phaseT).toBe(0);
+    expect(m.view(5000 + 2900).phaseT).toBeCloseTo(2.9);
+    expect(m.view(5000 + 3500).phaseT).toBeGreaterThanOrEqual(3);
+    const texts: string[] = [];
+    const s: Screen = { put() {}, center() {}, plate() {}, big: (t) => { texts.push(t); } };
+    drawBanner(s, m.view(5000 + 2900), 3);
+    expect(texts).toEqual(["FIGHT!"]);
+    drawBanner(s, m.view(5000 + 3100), 3);
+    expect(texts).toEqual(["FIGHT!"]);
   });
 });

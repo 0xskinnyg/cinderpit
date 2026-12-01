@@ -26,6 +26,7 @@ export class OnlineMatch {
   private readonly buffer = new SnapshotBuffer();
   private readonly predictor: Predictor;
   private last: Snap | null = null;
+  private startMs: number | null = null;
 
   constructor(start: StartMsg, readonly myId: number, private items: readonly string[] = []) {
     const specs = start.players.map((p) => ({ name: p.name, bot: p.bot ?? false }));
@@ -59,8 +60,10 @@ export class OnlineMatch {
 
   /** The game to draw at `nowMs`: remote state interpolated, own warlock predicted. */
   view(nowMs: number): Game {
-    const s = this.buffer.sample(nowMs);
+    this.startMs ??= nowMs;
     const g = this.game;
+    g.phaseT = Math.max(0, (nowMs - this.startMs) / 1000);
+    const s = this.buffer.sample(nowMs);
     if (!s || !this.last) return g;
     for (const ws of s.warlocks) {
       const w = g.warlocks.find((x) => x.id === ws.id);
