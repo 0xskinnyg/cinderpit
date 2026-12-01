@@ -23,6 +23,7 @@ import { buildResult } from "./resultModel.js";
 import { OnlineMatch, matchOverlay } from "./onlineMatch.js";
 import { injectAnalytics } from "./analytics.js";
 import { soloConfig } from "./soloConfig.js";
+import { createMatchReporter } from "./matchReport.js";
 import { drawScanlines } from "./scanlines.js";
 import { COLS, ROWS, Scene, makeView, toCellX, toCellY, type View } from "./scene.js";
 
@@ -77,6 +78,8 @@ type Mode = "menu" | "play" | "online" | "settings";
 let mode: Mode = "menu";
 /** True once the current online match result has been sent to the desktop shell. */
 let resultReported = false;
+/** Single-player match results, sent once per match (resets in newGame). */
+const soloReporter = createMatchReporter((r) => window.cinderpit?.steam.reportMatch(r));
 let game!: Game;
 let brains: Brain[] = [];
 let me = -1;
@@ -92,6 +95,7 @@ function newGame(human: boolean): void {
   brains = game.warlocks.map((w) => createBrain(seed, w.id, level));
   me = human ? 0 : -1;
   pendingMove = null; pendingCast = null; demoWait = 0;
+  soloReporter.reset();
 }
 
 // ---------- online ----------
@@ -293,6 +297,7 @@ function tickOnce(): void {
   }
   if (me >= 0) { inputs[me] = humanInput(game.warlocks[me]!); }
   step(game, inputs);
+  soloReporter.check(game, me);
   for (const e of game.events) if (e.type === "hit" && e.dmg >= 1) hurtUntil.set(e.target, performance.now() + 140);
   fx.events(game, game.events);
   if (me >= 0) playSfx(game.events);
