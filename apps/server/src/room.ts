@@ -53,6 +53,8 @@ export class Room {
   game: Game | null = null;
   private members: Member[] = [];
   private hostId = -1;
+  /** Bots the host asked for; only these fill seats at start. */
+  private botCount = 0;
   private brains = new Map<number, Brain>();
   private outbox = new Map<number, ServerMessage[]>();
   private lastMs: number | null = null;
@@ -77,6 +79,7 @@ export class Room {
 
   get started(): boolean { return this.game !== null; }
   get host(): number { return this.hostId; }
+  get bots(): number { return this.botCount; }
   get playerIds(): number[] { return this.members.map((m) => m.id); }
 
   private send(id: number, m: ServerMessage): void {
@@ -89,13 +92,14 @@ export class Room {
   }
 
   private broadcastLobby(): void {
-    const msg: ServerMessage = { type: "lobby", code: this.code, players: this.infos(), host: this.hostId };
+    const msg: ServerMessage = { type: "lobby", code: this.code, players: this.infos(), host: this.hostId, bots: this.botCount };
     for (const m of this.members) this.send(m.id, msg);
   }
 
   /** Add a player before the match starts. The first joiner is the host. */
   join(playerId: number, name: string, fakeBalance: bigint = DEFAULT_FAKE_BALANCE): boolean {
     if (this.started || this.members.length >= this.seats || this.members.some((m) => m.id === playerId)) return false;
+    if (this.members.length + this.botCount >= this.seats) this.botCount = Math.max(0, this.seats - this.members.length - 1);
     this.members.push({ id: playerId, name, warlock: -1, seq: 0, pending: null, awaySince: null, color: this.freeColor(), balance: fakeBalance, bet: null });
     if (this.hostId < 0) this.hostId = playerId;
     this.send(playerId, { type: "welcome", id: playerId, token: "" });
@@ -212,15 +216,28 @@ export class Room {
     return computePayouts(bets, winnerPlayerIds.map(String));
   }
 
-  /** Host only. Fills empty seats with bots and creates the game. */
+  /** Host only, lobby only. Sets the bot count, clamped so humans plus bots fit in the seats. */
+  setBots(playerId: number, count: number): boolean {
+    if (this.started) return this.reject(playerId, "already_started", "the match has started");
+    if (playerId !== this.hostId) return this.reject(playerId, "not_host", "only the host can set bots");
+    this.botCount = Math.max(0, Math.min(Math.floor(count), this.seats - this.members.length));
+    this.broadcastLobby();
+    return true;
+  }
+
+  /** Host only. Seats the humans plus the chosen bots and creates the game. Needs at least 2 seats. */
   start(playerId: number): boolean {
     if (this.started) return false;
     if (playerId !== this.hostId) {
       this.send(playerId, { type: "error", code: "not_host", message: "only the host can start" });
       return false;
     }
+    if (this.members.length + this.botCount < 2) {
+      this.send(playerId, { type: "error", code: "too_few_players", message: "add a bot or wait for another player" });
+      return false;
+    }
     // Seat each member at the warlock index equal to their lobby colour (the sim colours by index), bots in the gaps.
-    const seatCount = Math.max(this.seats, ...this.members.map((m) => m.color + 1));
+    const seatCount = Math.max(this.members.length + this.botCount, ...this.members.map((m) => m.color + 1));
     const seatOf: (Member | null)[] = Array.from({ length: seatCount }, () => null);
     for (const m of this.members) seatOf[m.color] = m;
     let botNo = 0;

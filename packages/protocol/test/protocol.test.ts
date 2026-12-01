@@ -9,6 +9,8 @@ const samples: Message[] = [
   { type: "join", code: "ABCD" },
   { type: "quickplay" },
   { type: "ready" },
+  { type: "setBots", count: 0 },
+  { type: "setBots", count: 3 },
   { type: "input", seq: 3 },
   { type: "input", seq: 4, move: { x: 1, y: -1 }, cast: { spell: "fireball", x: 5, y: 6 } },
   { type: "input", seq: 5, cast: { spell: "scourge", x: 0, y: 0 } },
@@ -16,7 +18,7 @@ const samples: Message[] = [
   { type: "bet", amountLamports: "500000000" },
   { type: "bets", entries: [{ playerId: 1, color: 0, amountLamports: "500000000", shareBps: 10000 }], poolLamports: "500000000" },
   { type: "welcome", id: 7, token: "tok" },
-  { type: "lobby", code: "ABCD", players, host: 1 },
+  { type: "lobby", code: "ABCD", players, host: 1, bots: 0 },
   { type: "start", seed: 42, cfg: { dt: 0.05, maxHp: 100 }, players },
   {
     type: "start", seed: 42, players,
@@ -71,6 +73,14 @@ describe("protocol codec", () => {
     expect(decode('{"type":"ping","t":1e999}').ok).toBe(false);
     expect(decode('{"type":"ping","t":"1"}').ok).toBe(false);
     expect(decode('{"type":"input","seq":1.5}').ok).toBe(false);
+  });
+
+  it("rejects bad setBots counts", () => {
+    for (const c of ["-1", "4", "1.5", "null", '"2"']) expect(decode(`{"type":"setBots","count":${c}}`).ok).toBe(false);
+    expect(decode('{"type":"setBots"}').ok).toBe(false);
+    expect(decode('{"type":"setBots","count":1,"x":1}').ok).toBe(false);
+    expect(decode('{"type":"lobby","code":"A","players":[],"host":1,"bots":4}').ok).toBe(false);
+    expect(decode('{"type":"lobby","code":"A","players":[],"host":1}').ok).toBe(false);
   });
 
   it("rejects bad mode messages", () => {

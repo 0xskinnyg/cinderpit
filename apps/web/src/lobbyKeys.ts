@@ -5,6 +5,7 @@ export type LobbyKeyAction =
   | { type: "skin"; dir: 1 | -1 }
   | { type: "select"; index: number }
   | { type: "confirm" }
+  | { type: "bots"; delta: 1 | -1 }
   | { type: "start" }
   | { type: "leave" };
 
@@ -22,6 +23,8 @@ export function lobbyKey(key: string, st: LobbyKeyState): LobbyKeyAction | null 
   const k = key.toLowerCase();
   if (k === "a") return { type: "skin", dir: -1 };
   if (k === "d") return { type: "skin", dir: 1 };
+  if (k === "+" || k === "=") return st.isHost ? { type: "bots", delta: 1 } : null;
+  if (k === "-" || k === "_") return st.isHost ? { type: "bots", delta: -1 } : null;
   if (k === "s") return st.isHost ? { type: "start" } : null;
   if (k >= "1" && k <= "9") {
     const index = Number(k) - 1;

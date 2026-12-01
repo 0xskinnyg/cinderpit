@@ -260,6 +260,12 @@ export class Hub {
         this.matchmaker.enqueue(s.id, this.lastNow);
         return;
       }
+      case "setBots": {
+        if (!s.room) return this.fail(s, "not_in_room", "not in a room");
+        s.room.setBots(s.id, m.count);
+        this.deliver(s.room.drain());
+        return;
+      }
       case "ready": {
         if (!s.room) return this.fail(s, "not_in_room", "not in a room");
         s.room.start(s.id);
@@ -358,6 +364,7 @@ export class Hub {
       return;
     }
     for (const s of members) this.seat(room, s);
+    room.setBots(members[0]!.id, room.seats - room.playerIds.length);
     room.start(members[0]!.id);
     this.deliver(room.drain());
   }

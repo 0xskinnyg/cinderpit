@@ -114,6 +114,7 @@ function firstSnapshot(sock: SocketLike, deps: SmokeDeps): Promise<StepResult> {
       }
       if (type === "lobby" && !sentReady) {
         sentReady = true;
+        sock.send(JSON.stringify({ type: "setBots", count: 3 }));
         sock.send(JSON.stringify({ type: "ready" }));
       }
       if (type === "snap") finish(pass(step));

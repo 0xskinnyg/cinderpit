@@ -13,7 +13,7 @@ export type NetStatus = "connecting" | "open" | "reconnecting" | "closed";
 export type FlowState =
   | { kind: "menu"; error?: string }
   | { kind: "connecting"; intent: Intent }
-  | { kind: "lobby"; code: string; players: PlayerInfo[]; host: number; isHost: boolean; bets: BetsState }
+  | { kind: "lobby"; code: string; players: PlayerInfo[]; host: number; isHost: boolean; bots: number; bets: BetsState }
   | { kind: "countdown"; start: StartMsg }
   | { kind: "playing"; start: StartMsg }
   | { kind: "shop"; start: StartMsg; gold: number; items: string[]; secondsLeft: number }
@@ -35,6 +35,7 @@ export interface Flow {
 
 export type FlowEvent =
   | { type: "action"; action: "quickplay" | "create" | "leave" | "start" | "countdownDone" | "shopDone" | "back" }
+  | { type: "setBots"; count: number }
   | { type: "bet"; amountLamports: string }
   | { type: "buy"; item: "armour" | "boots" | "ring" | "scourge" }
   | { type: "mode"; spell: SpellId; mode: SpellMode }
@@ -57,7 +58,7 @@ export interface FlowResult {
 export const ROOM_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ";
 export const ROOM_CODE_LENGTH = 5;
 /** Server errors that leave the session intact; every other error code is fatal. */
-export const NON_FATAL_ERRORS: ReadonlySet<string> = new Set(["not_host"]);
+export const NON_FATAL_ERRORS: ReadonlySet<string> = new Set(["not_host", "too_few_players", "already_started"]);
 
 const validCode = (c: string): boolean =>
   c.length === ROOM_CODE_LENGTH && [...c].every((ch) => ROOM_CODE_ALPHABET.includes(ch));
@@ -89,6 +90,7 @@ export function reduce(f: Flow, ev: FlowEvent): FlowResult {
       if (!validCode(code)) return res({ ...f, state: { kind: "menu", error: "bad_code" } });
       return startConnect(f, { type: "join", code });
     }
+    case "setBots": return s.kind === "lobby" && s.isHost ? res(f, { send: [{ type: "setBots", count: ev.count }] }) : res(f);
     case "bet": return s.kind === "lobby" ? res(f, { send: [{ type: "bet", amountLamports: ev.amountLamports } as ClientMessage] }) : res(f);
     case "buy": return s.kind === "shop" ? res(f, { send: [{ type: "buy", item: ev.item }] }) : res(f);
     case "mode": return s.kind === "shop" ? res(f, { send: [{ type: "mode", spell: ev.spell, mode: ev.mode }] }) : res(f);
@@ -129,7 +131,7 @@ function onMessage(f: Flow, msg: ServerMessage): FlowResult {
     case "lobby": {
       if (s.kind !== "connecting" && s.kind !== "lobby") return res(f);
       const isHost = f.playerId !== null && f.playerId === msg.host;
-      return res({ ...f, state: { kind: "lobby", code: msg.code, players: msg.players, host: msg.host, isHost, bets: s.kind === "lobby" ? s.bets : NO_BETS } });
+      return res({ ...f, state: { kind: "lobby", code: msg.code, players: msg.players, host: msg.host, isHost, bots: msg.bots, bets: s.kind === "lobby" ? s.bets : NO_BETS } });
     }
     case "bets": return s.kind === "lobby" ? res({ ...f, state: { ...s, bets: { entries: msg.entries, poolLamports: msg.poolLamports } } }) : res(f);
     case "start": return s.kind === "lobby" ? res({ ...f, locked: { bets: s.bets, players: msg.players }, state: { kind: "countdown", start: msg } }) : res(f);

@@ -7,7 +7,7 @@ import { Room, TICK_MS } from "../src/room.js";
 function shopRoom(): Room {
   const r = new Room({ seed: 1, seats: 2 });
   r.join(1, "a");
-  r.start(1);
+  r.setBots(1, 3); r.start(1);
   r.advance(0);
   r.drain();
   return r;
@@ -131,6 +131,7 @@ describe("Hub buy", () => {
     s.conn.message(JSON.stringify({ type: "buy", item: "boots" }));
     expect(s.sent[s.sent.length - 1]).toMatchObject({ type: "error", code: "not_in_room" });
     s.conn.message(JSON.stringify({ type: "create" }));
+    s.conn.message(JSON.stringify({ type: "setBots", count: 3 }));
     s.conn.message(JSON.stringify({ type: "ready" }));
     hub.advance(0);
     const room = [...(hub as unknown as { rooms: Map<string, Room> }).rooms.values()][0]!;

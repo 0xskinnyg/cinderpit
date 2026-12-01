@@ -15,6 +15,7 @@ import { showReconnectBanner, type FlowState } from "./onlineFlow.js";
 import { loadName, saveName } from "./playerName.js";
 import { LobbyScreen } from "./lobbyScreen.js";
 import { lobbyKey } from "./lobbyKeys.js";
+import { botControls } from "./lobbyModel.js";
 import { COUNTDOWN_SECONDS, secondsLeft } from "./countdown.js";
 import { loadSkin, saveSkin } from "./skin.js";
 import { resolveServerUrl } from "./serverUrl.js";
@@ -202,7 +203,10 @@ function onlineKey(e: KeyboardEvent): void {
     else if (a.type === "skin") lobby.nextSkin(a.dir);
     else if (a.type === "select") lobby.select(a.index);
     else if (a.type === "confirm") void lobby.confirm();
-    else session.dispatch({ type: "action", action: "start" });
+    else if (a.type === "bots") {
+      const c = botControls(f.state.isHost, f.state.players.length, f.state.bots);
+      if (a.delta > 0 ? c.canAdd : c.canRemove) session.dispatch({ type: "setBots", count: f.state.bots + a.delta });
+    } else session.dispatch({ type: "action", action: "start" });
     return;
   }
   const digit = /^(Digit|Numpad)([1-9])$/.exec(e.code);
@@ -466,7 +470,7 @@ function render(t: number): void {
       shopScreen.draw(screen, COLS, ROWS);
     } else if (lobby && f?.state.kind === "lobby") {
       lobby.draw(screen, COLS, ROWS);
-      screen.put(2, ROWS - 3, `ROOM ${f.state.code}   ${f.state.players.length} in lobby   ${f.state.isHost ? "[S] start" : "waiting for the host"}   [ESC] leave`, "#e8dccc");
+      screen.put(2, ROWS - 3, `ROOM ${f.state.code}   ${f.state.players.length} in lobby, ${f.state.bots} bot${f.state.bots === 1 ? "" : "s"}   ${f.state.isHost ? "[+/-] bots  [S] start" : "waiting for the host"}   [ESC] leave`, "#e8dccc");
       if (lines && lines.length) screen.put(2, ROWS - 2, lines.join(" "), "#8a7a70");
     } else if (f?.state.kind === "ended") {
       const result = buildResult(f.state.winner, f.locked.players, f.locked.bets, f.playerId);

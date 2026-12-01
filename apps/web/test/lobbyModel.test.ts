@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PRESETS, buildSlices, formatPercent, formatSol, sharesBps, sliceAt } from "../src/lobbyModel";
+import { botControls, PRESETS, buildSlices, formatPercent, formatSol, sharesBps, sliceAt } from "../src/lobbyModel";
 
 const bet = (playerId: number, sol: string) => ({ playerId, color: playerId, amountLamports: (BigInt(sol) * 1_000_000_000n).toString() });
 
@@ -48,5 +48,16 @@ describe("lobbyModel", () => {
     expect(formatPercent(3333)).toBe("33.3%");
     expect(formatPercent(10000)).toBe("100.0%");
     expect(formatPercent(0)).toBe("0.0%");
+  });
+});
+
+describe("botControls", () => {
+  it("hides the controls from non-hosts", () => {
+    expect(botControls(false, 1, 0)).toEqual({ visible: false, canAdd: false, canRemove: false });
+  });
+  it("host can add until the room is full and remove only when there are bots", () => {
+    expect(botControls(true, 1, 0)).toEqual({ visible: true, canAdd: true, canRemove: false });
+    expect(botControls(true, 1, 3)).toEqual({ visible: true, canAdd: false, canRemove: true });
+    expect(botControls(true, 2, 2)).toMatchObject({ canAdd: false, canRemove: true });
   });
 });

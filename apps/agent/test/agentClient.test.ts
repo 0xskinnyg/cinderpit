@@ -50,7 +50,7 @@ describe("AgentClient against the Hub", () => {
     expect(end).toBeDefined();
     expect(a.agent.winner).toBe((end as { winner: number }).winner);
     expect(a.toServer.filter((m) => m.type === "input").length).toBeGreaterThan(10);
-    expect(a.toServer.slice(0, 3).map((m) => m.type)).toEqual(["hello", "create", "ready"]);
+    expect(a.toServer.slice(0, 4).map((m) => m.type)).toEqual(["hello", "create", "setBots", "ready"]);
     expect(a.toServer[0]).toMatchObject({ type: "hello", name: "agent" });
     expect(a.closed()).toBe(true);
     // the hub never rejected anything the agent sent
@@ -99,7 +99,7 @@ describe("AgentClient guards (scripted server)", () => {
   const snap: ServerMessage = {
     type: "snap", tick: 1, ack: 0, warlocks: [], missiles: [], zones: [], arena: { radius: 10 },
   };
-  const lobby: ServerMessage = { type: "lobby", code: "ABCDE", players: [{ id: 1, name: "agent", color: 0 }], host: 1 };
+  const lobby: ServerMessage = { type: "lobby", code: "ABCDE", players: [{ id: 1, name: "agent", color: 0 }], host: 1, bots: 0 };
 
   it("drops malformed frames without changing state or sending", () => {
     const { sent, agent } = scripted();
@@ -116,7 +116,7 @@ describe("AgentClient guards (scripted server)", () => {
     say({ type: "welcome", id: 1, token: "t" });
     say(lobby);
     say(snap);
-    expect(sent.map((m) => m.type)).toEqual(["hello", "create", "ready"]);
+    expect(sent.map((m) => m.type)).toEqual(["hello", "create", "setBots", "ready"]);
   });
 
   it("sends intent and ready only once", () => {

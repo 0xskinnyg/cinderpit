@@ -10,6 +10,13 @@ export const PRESETS: readonly { sol: string; lamports: string }[] =
 
 const BPS = 10_000n;
 
+export const MAX_SEATS = 4;
+
+/** Bot controls: only the host sees them; `+` needs a free seat, `-` needs a bot to remove. */
+export function botControls(isHost: boolean, humans: number, bots: number): { visible: boolean; canAdd: boolean; canRemove: boolean } {
+  return { visible: isHost, canAdd: isHost && humans + bots < MAX_SEATS, canRemove: isHost && bots > 0 };
+}
+
 /** Share of each bet in basis points (rounded down); the remainder goes to the largest bet so the total is exactly 10000. */
 export function sharesBps(amounts: readonly bigint[]): number[] {
   const total = amounts.reduce((a, b) => a + b, 0n);

@@ -146,6 +146,7 @@ describe("Hub abuse limits", () => {
     hub.advance(0);
     const a = client({}, "ann");
     a.say({ type: "create" });
+    a.say({ type: "setBots", count: 3 });
     a.say({ type: "ready" });
     hub.advance(50);
     a.conn.close();

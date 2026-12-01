@@ -253,6 +253,7 @@ describe("Hub", () => {
     const { hub, client } = setup();
     const a = client("ann");
     a.say({ type: "create" });
+    a.say({ type: "setBots", count: 3 });
     a.say({ type: "ready" });
     let t = 0;
     for (let i = 0; i < 30 * 60 * 40 && hub.roomCount > 0; i++) hub.advance((t += TICK_MS));
