@@ -6,3 +6,4 @@ export * from "./pillars.js";
 export * from "./ice.js";
 export * from "./theme.js";
 export * from "./themeScene.js";
+export * from "./palette.js";

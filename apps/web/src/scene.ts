@@ -1,5 +1,5 @@
 import type { Game } from "@cinderpit/sim";
-import { DEFAULT_THEME, THEMES, lavaPixel, sceneColors, type SceneColors, type ThemeId } from "@cinderpit/render";
+import { DEFAULT_THEME, PLAYER_COLOR, THEMES, lavaPixel, sceneColors, type SceneColors, type ThemeId } from "@cinderpit/render";
 import { PALETTE, type Fx } from "./fx.js";
 
 export const COLS = 132;
@@ -104,14 +104,14 @@ export class Scene {
           c.stroke();
         }
       } else if (z.kind === "meteor") {
-        c.strokeStyle = "rgba(255,90,40,0.9)"; c.lineWidth = 0.3;
+        c.strokeStyle = "rgba(220,130,100,0.8)"; c.lineWidth = 0.3;
         c.beginPath(); c.arc(z.x, z.y, z.r, 0, Math.PI * 2); c.stroke();
-        c.fillStyle = `rgba(255,70,20,${0.12 + 0.3 * p})`; c.beginPath(); c.arc(z.x, z.y, z.r, 0, Math.PI * 2); c.fill();
+        c.fillStyle = `rgba(210,110,80,${0.12 + 0.3 * p})`; c.beginPath(); c.arc(z.x, z.y, z.r, 0, Math.PI * 2); c.fill();
         c.strokeStyle = "rgba(255,200,120,0.8)"; c.lineWidth = 0.18;
         c.beginPath(); c.arc(z.x, z.y, z.r * (1 - p), 0, Math.PI * 2); c.stroke();
         const mx = z.x - (1 - p) * 9, my = z.y - (1 - p) * 16;
         const mg = c.createRadialGradient(mx, my, 0, mx, my, 1.5);
-        mg.addColorStop(0, "rgba(255,255,230,1)"); mg.addColorStop(0.35, "rgba(255,190,70,0.95)"); mg.addColorStop(1, "rgba(255,80,20,0)");
+        mg.addColorStop(0, "rgba(255,255,230,1)"); mg.addColorStop(0.35, "rgba(255,190,70,0.95)"); mg.addColorStop(1, "rgba(210,110,80,0)");
         c.fillStyle = mg; c.beginPath(); c.arc(mx, my, 1.5, 0, Math.PI * 2); c.fill();
       } else {
         const wg = c.createRadialGradient(z.x, z.y, 0, z.x, z.y, z.r);
@@ -125,11 +125,11 @@ export class Scene {
     // warlock auras
     for (const w of g.warlocks) {
       if (!w.alive) continue;
-      const col = PALETTE[w.color]!;
+      const col = w.id === me ? PLAYER_COLOR : PALETTE[w.color]!;
       const ag = c.createRadialGradient(w.x, w.y, 0, w.x, w.y, 1.15);
       ag.addColorStop(0, col + "ee"); ag.addColorStop(0.5, col + "66"); ag.addColorStop(1, col + "00");
       c.fillStyle = ag; c.beginPath(); c.arc(w.x, w.y, 1.15, 0, Math.PI * 2); c.fill();
-      if (w.id === me) { c.strokeStyle = "rgba(255,255,255,0.7)"; c.lineWidth = 0.1; c.beginPath(); c.arc(w.x, w.y, 0.8, 0, Math.PI * 2); c.stroke(); }
+      if (w.id === me) { c.strokeStyle = "rgba(255,255,255,0.95)"; c.lineWidth = 0.14; c.beginPath(); c.arc(w.x, w.y, 0.8, 0, Math.PI * 2); c.stroke(); }
       if (w.shield > 0) { c.strokeStyle = `rgba(130,240,255,${0.6 + 0.3 * Math.sin(t * 25)})`; c.lineWidth = 0.3; c.beginPath(); c.arc(w.x, w.y, 1.0, 0, Math.PI * 2); c.stroke(); }
       if (w.stun > 0) { c.strokeStyle = "rgba(255,240,90,0.9)"; c.lineWidth = 0.2; c.setLineDash([0.3, 0.3]); c.beginPath(); c.arc(w.x, w.y, 1.0, t * 8, t * 8 + Math.PI * 2); c.stroke(); c.setLineDash([]); }
     }
@@ -143,17 +143,17 @@ export class Scene {
           c.beginPath(); c.arc(m.x - m.vx * k, m.y - m.vy * k, 0.5 - i * 0.05, 0, Math.PI * 2); c.fill();
         }
         const fg = c.createRadialGradient(m.x, m.y, 0, m.x, m.y, 0.85);
-        fg.addColorStop(0, "rgba(255,255,255,1)"); fg.addColorStop(0.35, "rgba(255,220,90,1)"); fg.addColorStop(1, "rgba(255,90,20,0)");
+        fg.addColorStop(0, "rgba(255,255,255,1)"); fg.addColorStop(0.35, "rgba(235,215,150,1)"); fg.addColorStop(1, "rgba(210,120,80,0)");
         c.fillStyle = fg; c.beginPath(); c.arc(m.x, m.y, 0.85, 0, Math.PI * 2); c.fill();
       } else if (m.kind === "boomerang") {
         const bg = c.createRadialGradient(m.x, m.y, 0, m.x, m.y, 0.8);
-        bg.addColorStop(0, "rgba(255,255,255,1)"); bg.addColorStop(0.5, "rgba(90,220,255,0.8)"); bg.addColorStop(1, "rgba(60,160,255,0)");
+        bg.addColorStop(0, "rgba(255,255,255,1)"); bg.addColorStop(0.5, "rgba(150,205,225,0.8)"); bg.addColorStop(1, "rgba(130,175,215,0)");
         c.fillStyle = bg; c.beginPath(); c.arc(m.x, m.y, 0.8, 0, Math.PI * 2); c.fill();
         const a = t * 18; c.strokeStyle = "rgba(220,250,255,0.95)"; c.lineWidth = 0.18;
         c.beginPath(); c.moveTo(m.x + Math.cos(a) * 0.8, m.y + Math.sin(a) * 0.8); c.lineTo(m.x - Math.cos(a) * 0.8, m.y - Math.sin(a) * 0.8); c.stroke();
       } else {
         const og = c.createRadialGradient(m.x, m.y, 0, m.x, m.y, 0.7);
-        og.addColorStop(0, "rgba(255,230,255,1)"); og.addColorStop(0.5, "rgba(170,90,255,0.8)"); og.addColorStop(1, "rgba(100,40,200,0)");
+        og.addColorStop(0, "rgba(255,230,255,1)"); og.addColorStop(0.5, "rgba(180,150,215,0.8)"); og.addColorStop(1, "rgba(130,100,170,0)");
         c.fillStyle = og; c.beginPath(); c.arc(m.x, m.y, 0.7, 0, Math.PI * 2); c.fill();
       }
     }

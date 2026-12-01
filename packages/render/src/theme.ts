@@ -21,7 +21,7 @@ export interface Theme {
 }
 
 export const THEMES: Readonly<Record<ThemeId, Theme>> = {
-  ember: { id: "ember", name: "Ember", background: "#120806", arenaFloor: "#2a1710", border: "#8a3b1c", text: "#f2d9c4", accent: "#ff9a3c", fire: "#ffb347", lava: "#ff8813", scanlines: false, scanlineStrength: 0 },
+  ember: { id: "ember", name: "Ember", background: "#121110", arenaFloor: "#24211e", border: "#6b6259", text: "#e8e2d9", accent: "#c9a27a", fire: "#d8b48a", lava: "#c0805a", scanlines: false, scanlineStrength: 0 },
   ice: { id: "ice", name: "Ice", background: "#06101a", arenaFloor: "#10283a", border: "#3b82a8", text: "#dff3ff", accent: "#7fd8ff", fire: "#a8e6ff", lava: "#2f6fd6", scanlines: false, scanlineStrength: 0 },
   void: { id: "void", name: "Void", background: "#050008", arenaFloor: "#150a22", border: "#5b2a8c", text: "#e6d9f5", accent: "#b66bff", fire: "#d49cff", lava: "#7a1fd1", scanlines: false, scanlineStrength: 0 },
   crt: { id: "crt", name: "CRT", background: "#020a02", arenaFloor: "#0a1f0a", border: "#1f8a2c", text: "#9dffa8", accent: "#39ff5a", fire: "#c8ff6a", lava: "#ff5a2a", scanlines: true, scanlineStrength: 0.35 },
