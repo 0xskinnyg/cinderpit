@@ -205,6 +205,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   Roboto: first piece merged. Still to do: The real steamworks.js implementation of SteamApi. Wiring achievements and lobbies into the game flow. Packaging. A manual check inside Steam that lobbies and achievements work (needs a person).
   Roboto: first piece merged. Still to do: The Electron main process and preload (BrowserWindow loading apps/web/dist/index.html). The real steamworks.js implementation of SteamApi. Wiring achievements and lobbies into the game flow. Packaging. A manual check inside Steam that lobbies and achievements work, which needs a person.
 - [ ] CIN-39 Increase map size, Add obstacles (pillars, stones that you can use to body block spells like fireball (lightning from the sky still hits if the user is on the spell area)
+  Roboto: first piece merged. Still to do: A manual browser check that pillars and the larger map look right in single player and online. A person has to do this. Also left: ice and platform terrain on by default, and bots avoiding pillars, if step 2 shows they do not already.
 - [ ] CIN-40 Add multiplayer PvP with the pre-game lobby (check ASK3)
 - [x] CIN-44 Get Started To start counting visitors and page views, follow these steps. Next.js 1 Install our package Start by installing @vercel/analytics in your existing project. npm yarn pnpm npm i @vercel/analytics 2 Add the React component Import and use t
 - [ ] CIN-45 Fix index-CVo6xNsU.js:1 WebSocket connection to 'wss://cinderpit.vercel.app/' failed:
