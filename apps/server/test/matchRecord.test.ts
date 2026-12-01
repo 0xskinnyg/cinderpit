@@ -31,6 +31,8 @@ describe("match record", () => {
     const rec = r.record!;
     expect(rec).not.toBeNull();
     expect(rec.players).toHaveLength(4);
+    expect(rec.cfg.platformCount).toBe(2);
+    expect(r.game!.terrain.some((t) => t.kind === "platform")).toBe(true);
     expect(rec.inputs).toHaveLength(r.game!.tick);
     expect(snapshot(replay(rec))).toEqual(snapshot(r.game!));
     const line = toJsonLine(rec);

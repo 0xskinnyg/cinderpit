@@ -53,16 +53,21 @@ describe("Room", () => {
       expect(typeof m.cfg[k]).toBe("number");
     }
     const specs = [{ name: "a" }, { name: "b" }, { name: "c" }, { name: "d" }];
-    const cfg = { ...m.cfg, platformCount: 2 };
-    const a = createGame(specs, { ...cfg, seed: m.seed });
-    const b = createGame(specs, { ...cfg, seed: m.seed });
-    expect(a.terrain.length).toBeGreaterThan(r.game!.terrain.length);
-    expect(b.terrain).toEqual(a.terrain);
-    expect(b.pillars).toEqual(a.pillars);
+    expect(m.cfg.platformCount).toBe(2);
+    const a = createGame(specs, { ...m.cfg, seed: m.seed });
+    expect(a.terrain).toEqual(r.game!.terrain);
+    expect(a.pillars).toEqual(r.game!.pillars);
+  });
+
+  it("honours a platformCount option, including 0", () => {
+    const r = new Room({ seed: 5, platformCount: 0, iceCount: 0 });
+    r.join(1, "a"); r.start(1);
+    expect(startMsg(r).cfg.platformCount).toBe(0);
+    expect(r.game!.terrain).toEqual([]);
   });
 
   it("honours an iceCount option, including 0", () => {
-    const r = new Room({ seed: 5, iceCount: 0 });
+    const r = new Room({ seed: 5, iceCount: 0, platformCount: 0 });
     r.join(1, "a"); r.start(1);
     expect(startMsg(r).cfg.iceCount).toBe(0);
     expect(r.game!.terrain).toEqual([]);

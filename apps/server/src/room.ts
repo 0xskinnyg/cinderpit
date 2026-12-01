@@ -28,10 +28,13 @@ export interface RoomOptions {
   pillarCount?: number;
   /** Ice patches per round. Sent to clients in `start`. Default ONLINE_ICE_COUNT. */
   iceCount?: number;
+  /** Platforms per round. Sent to clients in `start`. Default ONLINE_PLATFORM_COUNT. */
+  platformCount?: number;
 }
 
 export const ONLINE_PILLAR_COUNT = 3;
 export const ONLINE_ICE_COUNT = 2;
+export const ONLINE_PLATFORM_COUNT = 2;
 
 export const DEFAULT_RECONNECT_GRACE_MS = 30_000;
 
@@ -46,6 +49,7 @@ export class Room {
   readonly reconnectGraceMs: number;
   readonly pillarCount: number;
   readonly iceCount: number;
+  readonly platformCount: number;
   game: Game | null = null;
   private members: Member[] = [];
   private hostId = -1;
@@ -65,6 +69,7 @@ export class Room {
     this.reconnectGraceMs = opts.reconnectGraceMs ?? DEFAULT_RECONNECT_GRACE_MS;
     this.pillarCount = opts.pillarCount ?? ONLINE_PILLAR_COUNT;
     this.iceCount = opts.iceCount ?? ONLINE_ICE_COUNT;
+    this.platformCount = opts.platformCount ?? ONLINE_PLATFORM_COUNT;
   }
 
   /** The finished match record, or null while the match is not over. */
@@ -220,9 +225,9 @@ export class Room {
     for (const m of this.members) seatOf[m.color] = m;
     let botNo = 0;
     const specs: PlayerSpec[] = seatOf.map((m) => (m ? { name: m.name } : { name: `Bot ${++botNo}`, bot: true }));
-    const g = createGame(specs, { seed: this.seed, pillarCount: this.pillarCount, iceCount: this.iceCount });
+    const g = createGame(specs, { seed: this.seed, pillarCount: this.pillarCount, iceCount: this.iceCount, platformCount: this.platformCount });
     this.game = g;
-    this.recorder = new MatchRecorder(this.seed, specs, { pillarCount: this.pillarCount, iceCount: this.iceCount });
+    this.recorder = new MatchRecorder(this.seed, specs, { pillarCount: this.pillarCount, iceCount: this.iceCount, platformCount: this.platformCount });
     for (const m of this.members) m.warlock = m.color;
     seatOf.forEach((m, i) => { if (!m) this.brains.set(i, createBrain(this.seed, i)); });
     const players: PlayerInfo[] = g.warlocks.map((w) => {
