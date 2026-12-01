@@ -120,7 +120,27 @@ describe("Room", () => {
     expect(r.join(3, "c")).toBe(true);
   });
 
-  it("fills empty seats with bots and queues input for the next tick", () => {
+  it("starts with only the chosen bot count, not filled up to 4 seats", () => {
+    const r = new Room({ seed: 1 });
+    r.join(1, "a");
+    r.setBots(1, 1);
+    expect(r.start(1)).toBe(true);
+    expect(r.game!.warlocks.map((w) => w.bot)).toEqual([false, true]);
+  });
+
+  it("refuses to start alone with 0 bots, and with 1 human and 0 bots plus a second human it starts with 2 warlocks", () => {
+    const r = new Room({ seed: 1 });
+    r.join(1, "a");
+    r.setBots(1, 0);
+    expect(r.start(1)).toBe(false);
+    expect(r.game).toBeNull();
+    r.join(2, "b");
+    expect(r.start(1)).toBe(true);
+    expect(r.game!.warlocks).toHaveLength(2);
+    expect(r.game!.warlocks.some((w) => w.bot)).toBe(false);
+  });
+
+  it("seats the chosen bots and queues input for the next tick", () => {
     const r = new Room({ seed: 1, seats: 3 });
     r.join(1, "a");
     r.setBots(1, 3); r.start(1);
