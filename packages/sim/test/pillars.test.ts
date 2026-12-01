@@ -11,8 +11,29 @@ function fight(g: Game): Game {
 }
 
 describe("pillars", () => {
-  it("are off by default", () => {
-    expect(createGame(P).pillars).toEqual([]);
+  it("are on by default and the arena is 30% larger", () => {
+    const g = createGame(P);
+    expect(g.pillars).toHaveLength(4);
+    expect(g.cfg.pillarRadius).toBe(0.8);
+    expect(g.radius).toBeCloseTo(1.3 * (9 + Math.sqrt(2)));
+  });
+  it("leave every default spawn point clear across seeds and player counts", () => {
+    for (let n = 2; n <= 8; n++) {
+      const specs = Array.from({ length: n }, (_, i) => ({ name: `p${i}` }));
+      for (let seed = 1; seed < 40; seed++) {
+        const g = createGame(specs, { seed });
+        for (const p of g.pillars) for (const w of g.warlocks) expect(Math.hypot(p.x - w.x, p.y - w.y)).toBeGreaterThan(p.r + g.cfg.bodyRadius);
+      }
+    }
+  });
+  it("do not stop lightning from hitting a warlock standing behind one", () => {
+    const g = fight(mk(3, 1));
+    const p = g.pillars[0]!;
+    const a = g.warlocks[0]!, b = g.warlocks[1]!;
+    a.x = p.x - 4; a.y = p.y; b.x = p.x + 2; b.y = p.y;
+    expect(castSpell(g, a, "lightning", b.x, b.y)).toBe(true);
+    for (let i = 0; i < 90; i++) { b.vx = 0; b.vy = 0; b.dest = null; step(g); }
+    expect(b.hp).toBeLessThan(100);
   });
   it("are the same for the same seed, differ between seeds", () => {
     expect(mk(5).pillars).toEqual(mk(5).pillars);

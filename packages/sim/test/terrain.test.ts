@@ -32,7 +32,7 @@ describe("ice terrain", () => {
   });
   it("makes a warlock slide further than on normal ground", () => {
     const slide = (ice: boolean): number => {
-      const g = createGame(P, { seed: 3, iceCount: ice ? 1 : 0, iceRadius: 50 });
+      const g = createGame(P, { seed: 3, iceCount: ice ? 1 : 0, iceRadius: 50, pillarCount: 0 });
       while (g.phase === "countdown") step(g);
       const w = g.warlocks[0]!;
       w.x = 0; w.y = 0; w.vx = 4; w.vy = 0; w.dest = null;

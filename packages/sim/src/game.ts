@@ -36,7 +36,7 @@ export const DEFAULT_CONFIG: Config = {
   cooldownScale: 0.6,
   countdown: 3,
   winsToMatch: 3,
-  pillarCount: 0,
+  pillarCount: 4,
   pillarRadius: 0.8,
   iceCount: 0,
   iceRadius: 2,
@@ -63,7 +63,7 @@ function emptyCd(): Record<SpellId, number> {
 export interface PlayerSpec { name: string; bot?: boolean }
 
 export function startRadius(players: number): number {
-  return 9 + Math.sqrt(players);
+  return 1.3 * (9 + Math.sqrt(players));
 }
 
 export function createGame(players: PlayerSpec[], cfg: Partial<Config> = {}): Game {

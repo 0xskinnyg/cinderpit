@@ -14,10 +14,10 @@ const snap = (tick: number, ack: number, x: number): Snap => ({
 });
 
 describe("OnlineMatch", () => {
-  it("builds pillars from the start cfg, and falls back to none when the cfg lacks them", () => {
+  it("builds pillars from the start cfg, and falls back to the default pillars when the cfg lacks them", () => {
     const withP = new OnlineMatch({ ...start, cfg: { pillarCount: 3, pillarRadius: 0.8 } }, 3);
     expect(withP.game.pillars).toHaveLength(3);
-    expect(new OnlineMatch(start, 3).game.pillars).toEqual([]);
+    expect(new OnlineMatch(start, 3).game.pillars).toHaveLength(4);
   });
 
   it("builds ice and platforms from the start cfg, the same as a game made from the same seed and cfg", () => {
