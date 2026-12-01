@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ServerMessage } from "@cinderpit/protocol";
+import { createGame } from "@cinderpit/sim";
 import { OnlineMatch, matchOverlay, withoutUnownedUltimate } from "../src/onlineMatch.js";
 import { initialFlow } from "../src/onlineFlow.js";
 import type { Snap } from "../src/snapshotBuffer.js";
@@ -17,6 +18,17 @@ describe("OnlineMatch", () => {
     const withP = new OnlineMatch({ ...start, cfg: { pillarCount: 3, pillarRadius: 0.8 } }, 3);
     expect(withP.game.pillars).toHaveLength(3);
     expect(new OnlineMatch(start, 3).game.pillars).toEqual([]);
+  });
+
+  it("builds ice and platforms from the start cfg, the same as a game made from the same seed and cfg", () => {
+    const cfg = { pillarCount: 3, pillarRadius: 0.8, iceCount: 2, iceRadius: 2.5, platformCount: 2, platformRadius: 2 };
+    const m = new OnlineMatch({ ...start, cfg }, 3);
+    const server = createGame([{ name: "A" }, { name: "B" }], { ...cfg, seed: start.seed });
+    expect(m.game.terrain.filter((t) => t.kind === "ice")).toHaveLength(2);
+    expect(m.game.terrain.filter((t) => t.kind === "platform")).toHaveLength(2);
+    expect(m.game.terrain).toEqual(server.terrain);
+    expect(m.game.pillars).toEqual(server.pillars);
+    expect(new OnlineMatch(start, 3).game.terrain).toEqual([]);
   });
 
   it("a snapshot updates the render state", () => {
