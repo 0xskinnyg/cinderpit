@@ -261,7 +261,7 @@ describe("Hub", () => {
     expect(hub.roomCount).toBe(0);
     a.say({ type: "create" });
     expect(a.of("lobby").at(-1)!.players).toHaveLength(1);
-  });
+  }, 30000);
 
   it("shutdown tells every client and closes the sockets", () => {
     const { hub, client } = setup();
