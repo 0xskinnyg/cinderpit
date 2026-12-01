@@ -4,7 +4,7 @@ import { PALETTE, type Fx } from "./fx.js";
 
 export const COLS = 132;
 export const ROWS = 56;
-export const VIEW_TILES_Y = 29;
+export const VIEW_TILES_Y = 32;
 
 export interface View { cw: number; ch: number; sx: number; sy: number }
 
