@@ -21,6 +21,7 @@ import { resolveServerUrl } from "./serverUrl.js";
 import { webSocketFactory } from "./net.js";
 import { buildResult } from "./resultModel.js";
 import { OnlineMatch, matchOverlay } from "./onlineMatch.js";
+import { injectAnalytics } from "./analytics.js";
 import { drawScanlines } from "./scanlines.js";
 import { COLS, ROWS, Scene, makeView, toCellX, toCellY, type View } from "./scene.js";
 
@@ -486,6 +487,7 @@ function loop(now: number): void {
   requestAnimationFrame(loop);
 }
 
+injectAnalytics(document, window as unknown as { va?: unknown }, location);
 layout();
 newGame(false);
 (window as unknown as { __cp: unknown }).__cp = { get game() { return game; }, get mode() { return mode; } };
