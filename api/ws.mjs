@@ -22240,6 +22240,7 @@ class Hub {
   nextId = 1;
   /** Time of the latest `advance`; quick-play waits are measured from it. */
   lastNow = 0;
+  clockSeen = false;
   limits;
   ips;
   /** Last time a member did something in each room; used for idle lobbies. */
@@ -22282,6 +22283,10 @@ class Hub {
   }
   /** Forms quick-play groups, runs every room and delivers what they produced. */
   advance(nowMs) {
+    if (!this.clockSeen) {
+      this.clockSeen = true;
+      for (const room of this.activity.keys()) this.activity.set(room, nowMs);
+    }
     this.lastNow = nowMs;
     for (const g of this.matchmaker.poll(nowMs)) this.openQuickplayRoom(g.playerIds);
     for (const [code, room] of this.rooms) {

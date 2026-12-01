@@ -214,6 +214,21 @@ describe("Room", () => {
     expect(ends(r.advance(2 * TICK_MS + 2))).toEqual([]);
   });
 
+  it("plays a 1 human + bots match to its end: one end, winner is a seated warlock, sent to a player who died", () => {
+    const r = new Room({ seed: 7 });
+    r.join(1, "a"); r.setBots(1, 3); r.start(1);
+    let t = 0;
+    const ends: ServerMessage[] = [];
+    for (let i = 0; i < 60000 && ends.length === 0; i++) {
+      t += TICK_MS;
+      for (const m of r.advance(t).get(1) ?? []) if (m.type === "end") ends.push(m);
+    }
+    for (let i = 0; i < 100; i++) { t += TICK_MS; for (const m of r.advance(t).get(1) ?? []) if (m.type === "end") ends.push(m); }
+    expect(ends).toHaveLength(1);
+    const w = (ends[0] as { winner: number }).winner;
+    expect(r.game!.warlocks.some((x) => x.id === w)).toBe(true);
+  });
+
   it("emits messages that satisfy the protocol schema, including events", () => {
     const r = new Room({ seed: 3, seats: 3 });
     r.join(1, "a"); r.setBots(1, 3); r.start(1);

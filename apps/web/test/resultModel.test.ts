@@ -58,4 +58,17 @@ describe("buildResult", () => {
     expect(r.payouts[0]!.lamports + r.fee + r.revShare).toBe(r.pool);
     expect(buildResult(2, players, b, 2).payoutLamports).toBe(r.payouts[0]!.lamports);
   });
+  it("maps warlock ids to session ids when colour differs from the session id", () => {
+    // sessions 10 (colour 2) and 11 (colour 3); the server's end.winner and start.players use warlock ids 2 and 3
+    const lobby = [{ id: 10, color: 2 }, { id: 11, color: 3 }];
+    const ps = [{ id: 2, name: "Ann", color: 2 }, { id: 3, name: "Bob", color: 3 }];
+    const b = bets([10, "100000000"], [11, "300000000"]);
+    const win = buildResult(3, ps, b, 11, lobby);
+    expect(win.headline).toBe("VICTORY");
+    expect(win.payoutLamports).toBe(372_000_000n);
+    const lose = buildResult(3, ps, b, 10, lobby);
+    expect(lose.headline).toBe("DEFEAT");
+    expect(lose.betLamports).toBe(100_000_000n);
+    expect(lose.winnerName).toBe("Bob");
+  });
 });

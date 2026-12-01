@@ -473,7 +473,7 @@ function render(t: number): void {
       screen.put(2, ROWS - 3, `ROOM ${f.state.code}   ${f.state.players.length} in lobby, ${f.state.bots} bot${f.state.bots === 1 ? "" : "s"}   ${f.state.isHost ? "[+/-] bots  [S] start" : "waiting for the host"}   [ESC] leave`, "#e8dccc");
       if (lines && lines.length) screen.put(2, ROWS - 2, lines.join(" "), "#8a7a70");
     } else if (f?.state.kind === "ended") {
-      const result = buildResult(f.state.winner, f.locked.players, f.locked.bets, f.playerId);
+      const result = buildResult(f.state.winner, f.locked.players, f.locked.bets, f.playerId, lobbyPlayers);
       drawResult(screen, result);
       // Draw runs every frame; report once per match. Kills and deaths are not tracked online yet.
       if (!resultReported) {

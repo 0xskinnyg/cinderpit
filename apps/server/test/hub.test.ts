@@ -208,6 +208,14 @@ describe("Hub", () => {
     expect(b.sent).toHaveLength(n);
   });
 
+  it("a lobby created before the first tick is not closed as idle when the first tick carries a wall-clock time", () => {
+    const { hub, client } = setup();
+    const a = client("ann");
+    a.say({ type: "create" });
+    hub.advance(1_800_000_000_000);
+    expect(a.of("error").filter((e) => e.code === "room_closed")).toHaveLength(0);
+  });
+
   it("quickplay groups waiting players after the wait and fills with bots", () => {
     const { hub, client } = setup();
     const a = client("ann");

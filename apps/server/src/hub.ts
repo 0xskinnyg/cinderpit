@@ -73,6 +73,7 @@ export class Hub {
   private nextId = 1;
   /** Time of the latest `advance`; quick-play waits are measured from it. */
   private lastNow = 0;
+  private clockSeen = false;
   private readonly limits: LimitsConfig;
   private readonly ips: IpCounter;
   /** Last time a member did something in each room; used for idle lobbies. */
@@ -114,6 +115,12 @@ export class Hub {
 
   /** Forms quick-play groups, runs every room and delivers what they produced. */
   advance(nowMs: number): void {
+    if (!this.clockSeen) {
+      // Rooms made before the first tick were stamped with the placeholder clock (0); restamp them so a real
+      // wall-clock `nowMs` does not read as a lobby idle since the epoch.
+      this.clockSeen = true;
+      for (const room of this.activity.keys()) this.activity.set(room, nowMs);
+    }
     this.lastNow = nowMs;
     for (const g of this.matchmaker.poll(nowMs)) this.openQuickplayRoom(g.playerIds);
     for (const [code, room] of this.rooms) {
