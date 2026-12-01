@@ -1,4 +1,5 @@
 import type { Game } from "@cinderpit/sim";
+import { DEFAULT_THEME, THEMES, lavaPixel, sceneColors, type SceneColors, type ThemeId } from "@cinderpit/render";
 import { PALETTE, type Fx } from "./fx.js";
 
 export const COLS = 132;
@@ -29,6 +30,9 @@ export class Scene {
   readonly canvas: HTMLCanvasElement;
   readonly ctx: CanvasRenderingContext2D;
   private lava: ImageData;
+  private colors: SceneColors = sceneColors(THEMES[DEFAULT_THEME]);
+
+  setTheme(id: ThemeId): void { this.colors = sceneColors(THEMES[id]); }
 
   constructor() {
     this.canvas = document.createElement("canvas");
@@ -48,7 +52,8 @@ export class Scene {
         n += Math.max(0, 1 - (dist - g.radius) / 3) * 0.28;
         n = Math.min(1, Math.max(0, n));
         const i = (cy * COLS + cx) * 4;
-        d[i] = 55 + 200 * n; d[i + 1] = 6 + 130 * n * n; d[i + 2] = 5 + 14 * n; d[i + 3] = 255;
+        const px = lavaPixel(this.colors.lava, n);
+        d[i] = px[0]; d[i + 1] = px[1]; d[i + 2] = px[2]; d[i + 3] = 255;
       }
     }
     this.ctx.putImageData(this.lava, 0, 0);
@@ -64,15 +69,16 @@ export class Scene {
     // stone disc
     const R = g.radius;
     const grad = c.createRadialGradient(0, 0, 0, 0, 0, R);
-    grad.addColorStop(0, "#8a7c6c"); grad.addColorStop(0.8, "#62564a"); grad.addColorStop(1, "#4a3f36");
+    const col = this.colors;
+    grad.addColorStop(0, col.discInner); grad.addColorStop(0.8, col.discMid); grad.addColorStop(1, col.discOuter);
     c.fillStyle = grad;
     c.beginPath(); c.arc(0, 0, R, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = "rgba(20,12,8,0.35)"; c.lineWidth = 0.07;
+    c.strokeStyle = col.seam; c.lineWidth = 0.07;
     for (let r = 2; r < R; r += 2) { c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.stroke(); }
     for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2 + 0.2; c.beginPath(); c.moveTo(Math.cos(a) * 1, Math.sin(a) * 1); c.lineTo(Math.cos(a) * R, Math.sin(a) * R); c.stroke(); }
-    c.strokeStyle = "#e6c898"; c.lineWidth = 0.45;
+    c.strokeStyle = col.rim; c.lineWidth = 0.45;
     c.beginPath(); c.arc(0, 0, R, 0, Math.PI * 2); c.stroke();
-    c.strokeStyle = "rgba(255,170,90,0.55)"; c.lineWidth = 0.9;
+    c.strokeStyle = col.rimGlow; c.lineWidth = 0.9;
     c.beginPath(); c.arc(0, 0, R + 0.6, 0, Math.PI * 2); c.stroke();
 
     // shrink warning
