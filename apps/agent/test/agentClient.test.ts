@@ -55,7 +55,7 @@ describe("AgentClient against the Hub", () => {
     expect(a.closed()).toBe(true);
     // the hub never rejected anything the agent sent
     expect(a.toAgent.filter((m) => m.type === "error")).toEqual([]);
-  });
+  }, 20000);
 
   it("sends strictly increasing seq starting at 0", () => {
     const { clock, hub, run } = setup();

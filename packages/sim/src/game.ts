@@ -38,9 +38,9 @@ export const DEFAULT_CONFIG: Config = {
   winsToMatch: 3,
   pillarCount: 4,
   pillarRadius: 0.8,
-  iceCount: 0,
+  iceCount: 2,
   iceRadius: 2,
-  platformCount: 0,
+  platformCount: 2,
   platformRadius: 2,
 };
 
@@ -101,8 +101,21 @@ export function placePillars(seed: number, round: number, count: number, radius:
   return out;
 }
 
+export interface Spawn { x: number; y: number }
+
+/** Where warlock i of n starts a round: evenly spread on a ring at 60% of the arena radius. */
+export function spawnPoint(i: number, n: number, arenaRadius: number): Spawn {
+  const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+  return { x: Math.cos(a) * arenaRadius * 0.6, y: Math.sin(a) * arenaRadius * 0.6 };
+}
+
+/** True when a terrain circle at (x, y) would cover a spawn point, with a body-sized margin so nobody starts on the edge. */
+function hitsSpawn(spawns: Spawn[], x: number, y: number, radius: number): boolean {
+  return spawns.some((s) => Math.hypot(s.x - x, s.y - y) < radius + DEFAULT_CONFIG.bodyRadius);
+}
+
 /** Ice patches sit between the pillar ring and the spawn ring and never overlap a pillar. Own Rng (different salt), so g.rng is untouched. */
-export function placeIce(seed: number, round: number, count: number, radius: number, arenaRadius: number, pillars: Pillar[]): Terrain[] {
+export function placeIce(seed: number, round: number, count: number, radius: number, arenaRadius: number, pillars: Pillar[], spawns: Spawn[] = []): Terrain[] {
   const out: Terrain[] = [];
   if (count <= 0) return out;
   const rng = new Rng((seed + Math.imul(round, 0x9e3779b1) + 0x7f4a7c15) >>> 0);
@@ -112,6 +125,7 @@ export function placeIce(seed: number, round: number, count: number, radius: num
       const d = arenaRadius * rng.range(0.3, 0.5);
       const x = Math.cos(a) * d, y = Math.sin(a) * d;
       if (pillars.some((p) => Math.hypot(p.x - x, p.y - y) < p.r + radius)) continue;
+      if (hitsSpawn(spawns, x, y, radius)) continue;
       out.push({ kind: "ice", x, y, r: radius });
       break;
     }
@@ -120,7 +134,7 @@ export function placeIce(seed: number, round: number, count: number, radius: num
 }
 
 /** Platforms sit toward the rim (so they matter once the disc shrinks) and never overlap a pillar or an ice patch. Own Rng (own salt), so g.rng is untouched. */
-export function placePlatforms(seed: number, round: number, count: number, radius: number, arenaRadius: number, pillars: Pillar[], ice: Terrain[]): Terrain[] {
+export function placePlatforms(seed: number, round: number, count: number, radius: number, arenaRadius: number, pillars: Pillar[], ice: Terrain[], spawns: Spawn[] = []): Terrain[] {
   const out: Terrain[] = [];
   if (count <= 0) return out;
   const rng = new Rng((seed + Math.imul(round, 0x9e3779b1) + 0x3c6ef372) >>> 0);
@@ -131,6 +145,7 @@ export function placePlatforms(seed: number, round: number, count: number, radiu
       const x = Math.cos(a) * d, y = Math.sin(a) * d;
       if (pillars.some((p) => Math.hypot(p.x - x, p.y - y) < p.r + radius)) continue;
       if (ice.some((t) => Math.hypot(t.x - x, t.y - y) < t.r + radius)) continue;
+      if (hitsSpawn(spawns, x, y, radius)) continue;
       if (out.some((t) => Math.hypot(t.x - x, t.y - y) < t.r + radius)) continue;
       out.push({ kind: "platform", x, y, r: radius });
       break;
@@ -140,9 +155,10 @@ export function placePlatforms(seed: number, round: number, count: number, radiu
 }
 
 /** Ice patches plus platforms for a round. */
-export function placeTerrain(cfg: Config, round: number, arenaRadius: number, pillars: Pillar[]): Terrain[] {
-  const ice = placeIce(cfg.seed, round, cfg.iceCount, cfg.iceRadius, arenaRadius, pillars);
-  return [...ice, ...placePlatforms(cfg.seed, round, cfg.platformCount, cfg.platformRadius, arenaRadius, pillars, ice)];
+export function placeTerrain(cfg: Config, round: number, arenaRadius: number, pillars: Pillar[], players: number): Terrain[] {
+  const spawns = Array.from({ length: players }, (_, i) => spawnPoint(i, players, arenaRadius));
+  const ice = placeIce(cfg.seed, round, cfg.iceCount, cfg.iceRadius, arenaRadius, pillars, spawns);
+  return [...ice, ...placePlatforms(cfg.seed, round, cfg.platformCount, cfg.platformRadius, arenaRadius, pillars, ice, spawns)];
 }
 
 export function onIce(g: Game, x: number, y: number): boolean {
@@ -160,11 +176,12 @@ export function resetRound(g: Game): void {
   g.radius = r0; g.target = r0; g.shrinkT = 0; g.warned = false;
   g.missiles = []; g.zones = []; g.winner = -1;
   g.pillars = placePillars(g.cfg.seed, g.round, g.cfg.pillarCount, g.cfg.pillarRadius, r0);
-  g.terrain = placeTerrain(g.cfg, g.round, r0, g.pillars);
+  g.terrain = placeTerrain(g.cfg, g.round, r0, g.pillars, n);
   g.phase = "countdown"; g.phaseT = 0;
   g.warlocks.forEach((w, i) => {
     const a = (i / n) * Math.PI * 2 - Math.PI / 2;
-    w.x = Math.cos(a) * r0 * 0.6; w.y = Math.sin(a) * r0 * 0.6;
+    const sp = spawnPoint(i, n, r0);
+    w.x = sp.x; w.y = sp.y;
     w.vx = 0; w.vy = 0; w.dest = null; w.hp = g.cfg.maxHp; w.taken = 0; w.alive = true;
     w.cd = emptyCd(); w.shield = 0; w.stun = 0; w.silence = 0; w.immortal = 0;
     w.lastHitBy = -1; w.lastHitTick = -1000; w.facing = a + Math.PI;

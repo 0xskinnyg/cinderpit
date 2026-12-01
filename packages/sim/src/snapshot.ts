@@ -72,7 +72,7 @@ export function applySnapshot(g: Game, s: Snapshot): void {
   g.phaseT = s.phaseT;
   if (s.round !== g.round) {
     g.pillars = placePillars(g.cfg.seed, s.round, g.cfg.pillarCount, g.cfg.pillarRadius, startRadius(g.startPlayers));
-    g.terrain = placeTerrain(g.cfg, s.round, startRadius(g.startPlayers), g.pillars);
+    g.terrain = placeTerrain(g.cfg, s.round, startRadius(g.startPlayers), g.pillars, g.warlocks.length);
   }
   g.round = s.round;
   g.winner = s.winner;
