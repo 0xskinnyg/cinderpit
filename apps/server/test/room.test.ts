@@ -45,6 +45,22 @@ describe("Room", () => {
     expect(client.terrain).toEqual(r.game!.terrain);
   });
 
+  it("sends every terrain key in start, so a client can rebuild platforms from the seed", () => {
+    const r = new Room({ seed: 5 });
+    r.join(1, "a"); r.start(1);
+    const m = startMsg(r);
+    for (const k of ["pillarCount", "pillarRadius", "iceCount", "iceRadius", "platformCount", "platformRadius"]) {
+      expect(typeof m.cfg[k]).toBe("number");
+    }
+    const specs = [{ name: "a" }, { name: "b" }, { name: "c" }, { name: "d" }];
+    const cfg = { ...m.cfg, platformCount: 2 };
+    const a = createGame(specs, { ...cfg, seed: m.seed });
+    const b = createGame(specs, { ...cfg, seed: m.seed });
+    expect(a.terrain.length).toBeGreaterThan(r.game!.terrain.length);
+    expect(b.terrain).toEqual(a.terrain);
+    expect(b.pillars).toEqual(a.pillars);
+  });
+
   it("honours an iceCount option, including 0", () => {
     const r = new Room({ seed: 5, iceCount: 0 });
     r.join(1, "a"); r.start(1);
