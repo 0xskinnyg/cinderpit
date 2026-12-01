@@ -1,3 +1,4 @@
+import { DEFAULT_THEME, parseTheme, type ThemeId } from "@cinderpit/render";
 import { SPELL_DEFS, SPELLS, type SpellId } from "@cinderpit/sim";
 
 /** Player settings. `bindings` maps each spell to a KeyboardEvent.code. */
@@ -5,6 +6,7 @@ export interface Settings {
   masterVolume: number;
   sfxVolume: number;
   muted: boolean;
+  theme: ThemeId;
   bindings: Record<SpellId, string>;
 }
 
@@ -18,7 +20,7 @@ export function defaultBindings(): Record<SpellId, string> {
 }
 
 export function defaultSettings(): Settings {
-  return { masterVolume: 0.8, sfxVolume: 1, muted: false, bindings: defaultBindings() };
+  return { masterVolume: 0.8, sfxVolume: 1, muted: false, theme: DEFAULT_THEME, bindings: defaultBindings() };
 }
 
 const clamp01 = (v: unknown, fallback: number): number =>
@@ -35,6 +37,8 @@ export function parseSettings(json: string | null | undefined): Settings {
   out.masterVolume = clamp01(r.masterVolume, out.masterVolume);
   out.sfxVolume = clamp01(r.sfxVolume, out.sfxVolume);
   if (typeof r.muted === "boolean") out.muted = r.muted;
+  const t = parseTheme(r.theme);
+  if (t.ok) out.theme = t.id;
   if (typeof r.bindings === "object" && r.bindings !== null && !Array.isArray(r.bindings)) {
     const b = r.bindings as Record<string, unknown>;
     const used = new Set<string>();

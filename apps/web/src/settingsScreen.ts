@@ -1,11 +1,13 @@
+import { THEME_IDS, THEMES } from "@cinderpit/render";
 import { SPELLS, type SpellId } from "@cinderpit/sim";
 import { defaultSettings, rebind, type Settings } from "./settings.js";
 
-/** Rows: 0 master volume, 1 sfx volume, 2 mute, 3..(3+SPELLS.length-1) spell keys, then reset. */
+/** Rows: 0 master volume, 1 sfx volume, 2 mute, 3 theme, 4..(4+SPELLS.length-1) spell keys, then reset. */
 export const ROW_MASTER = 0;
 export const ROW_SFX = 1;
 export const ROW_MUTE = 2;
-export const ROW_FIRST_SPELL = 3;
+export const ROW_THEME = 3;
+export const ROW_FIRST_SPELL = 4;
 export const ROW_RESET = ROW_FIRST_SPELL + SPELLS.length;
 export const ROW_COUNT = ROW_RESET + 1;
 export const VOLUME_STEP = 0.1;
@@ -59,11 +61,20 @@ export function settingsKey(st: SettingsScreenState, code: string): SettingsKeyR
       const d = code === "ArrowLeft" ? -VOLUME_STEP : VOLUME_STEP;
       if (st.cursor === ROW_MASTER) return same({ ...st, settings: { ...s, masterVolume: clamp01(s.masterVolume + d) } }, true);
       if (st.cursor === ROW_SFX) return same({ ...st, settings: { ...s, sfxVolume: clamp01(s.sfxVolume + d) } }, true);
+      if (st.cursor === ROW_THEME) {
+        const i = THEME_IDS.indexOf(s.theme);
+        const next = THEME_IDS[(i + (code === "ArrowLeft" ? -1 : 1) + THEME_IDS.length) % THEME_IDS.length]!;
+        return same({ ...st, settings: { ...s, theme: next } }, true);
+      }
       return same(st);
     }
     case "Enter":
     case "NumpadEnter": {
       if (st.cursor === ROW_MUTE) return same({ ...st, settings: { ...s, muted: !s.muted } }, true);
+      if (st.cursor === ROW_THEME) {
+        const next = THEME_IDS[(THEME_IDS.indexOf(s.theme) + 1) % THEME_IDS.length]!;
+        return same({ ...st, settings: { ...s, theme: next } }, true);
+      }
       if (st.cursor === ROW_RESET) return same({ ...st, settings: defaultSettings(), message: "defaults restored" }, true);
       const spell = SPELLS[st.cursor - ROW_FIRST_SPELL];
       if (spell !== undefined) return same({ ...st, rebinding: spell, message: "" });
@@ -81,6 +92,7 @@ export function settingsLines(st: SettingsScreenState, names: Record<string, str
     `MASTER VOLUME   < ${pct(s.masterVolume)} >`,
     `SFX VOLUME      < ${pct(s.sfxVolume)} >`,
     `SOUND           ${s.muted ? "MUTED" : "ON"}`,
+    `THEME           < ${THEMES[s.theme].name} >`,
     ...SPELLS.map((sp) => {
       const label = (names[sp] ?? sp).padEnd(12);
       return `${label}    ${st.rebinding === sp ? "press a key..." : codeLabel(s.bindings[sp])}`;

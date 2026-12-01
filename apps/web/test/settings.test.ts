@@ -80,3 +80,12 @@ describe("settings", () => {
     expect(parseSettings(JSON.stringify({ bindings: 5 }))).toEqual(defaultSettings());
   });
 });
+
+describe("theme setting", () => {
+  it("defaults to ember", () => { expect(defaultSettings().theme).toBe("ember"); });
+  it("keeps a valid stored theme", () => { expect(parseSettings(JSON.stringify({ theme: "void" })).theme).toBe("void"); });
+  it("falls back to ember for invalid stored values", () => {
+    for (const t of ["neon", 3, null, {}]) expect(parseSettings(JSON.stringify({ theme: t })).theme).toBe("ember");
+    expect(parseSettings("not json").theme).toBe("ember");
+  });
+});
