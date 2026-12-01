@@ -68,12 +68,15 @@ export function drawTop(s: Screen, g: Game): void {
   if (g.phase === "fight" && left >= 0 && left < 3 && Math.floor(g.tick / 6) % 2 === 0) s.center(3, "!! THE EDGE IS CRUMBLING !!", "#ff5a40");
 }
 
+/** How long the FIGHT! banner shows after the fight starts. */
+export const FIGHT_BANNER_SECONDS = 3;
+
 export function drawBanner(s: Screen, g: Game, me: number): void {
   if (g.phase === "countdown") {
     const n = Math.ceil(g.cfg.countdown - g.phaseT);
     s.big(String(Math.max(1, n)), ROWS / 2 - 2, 6, "#ffe08a");
     s.center(ROWS / 2 + 4, `ROUND ${g.round}`, "#ffd9a0");
-  } else if (g.phase === "fight" && g.phaseT < 0.9) {
+  } else if (g.phase === "fight" && g.phaseT < FIGHT_BANNER_SECONDS) {
     s.big("FIGHT!", ROWS / 2 - 2, 5, "#ff7a3a");
   } else if (g.phase === "over") {
     const w = g.warlocks.find((v) => v.id === g.winner);
