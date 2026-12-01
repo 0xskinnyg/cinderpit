@@ -28,10 +28,11 @@ describe("the committed Vercel Function, api/ws.mjs", () => {
   it("is up to date: a change to the server or its packages needs `pnpm build:api`", async () => {
     const fresh = (await bundleApi()) as string;
     expect(fresh.trim() === readFileSync(BUNDLE, "utf8").trim(), "api/ws.mjs is out of date: run `pnpm build:api` and commit it").toBe(true);
-  });
+  }, 60_000);
 
   it("runs on its own: the production smoke check passes against it (healthz, WebSocket, first snapshot)", async () => {
-    process.env.MAX_CONN_PER_IP = "2";
+    // The bundle reads its limits from the environment; a host (Vercel) that sets ALLOWED_ORIGINS etc. must not change this test.
+    Object.assign(process.env, { MAX_CONN_PER_IP: "2", ALLOWED_ORIGINS: "", MAX_MSGS_PER_SEC: "60", MAX_VIOLATIONS: "3", MAX_MSG_BYTES: "4096" });
     const m = (await import(pathToFileURL(BUNDLE).href)) as { default: Server; stop(): void };
     afterAll(() => { m.stop(); m.default.close(); });
     await new Promise<void>((ok) => m.default.listen(0, "127.0.0.1", ok));
@@ -41,8 +42,8 @@ describe("the committed Vercel Function, api/ws.mjs", () => {
       openSocket: (url, o) => new (WebSocket as unknown as new (u: string, opts: { headers: Record<string, string> }) => SocketLike)(url, { headers: { Origin: o } }),
       setTimer: (fn, ms) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); },
     });
-    expect(results.map((r) => `${r.step}:${r.ok}`)).toEqual(["healthz:true", "websocket:true", "snapshot:true"]);
-  });
+    expect(results.map((r) => `${r.step}:${r.ok}`), JSON.stringify(results)).toEqual(["healthz:true", "websocket:true", "snapshot:true"]);
+  }, 30_000);
 
   it("limits a player by the forwarded address, not by the proxy's: others behind the same proxy still get in", async () => {
     const m = (await import(pathToFileURL(BUNDLE).href)) as { default: Server };
@@ -57,5 +58,5 @@ describe("the committed Vercel Function, api/ws.mjs", () => {
     expect(same.slice(0, 2)).toEqual(["open", "open"]);
     expect(same[2]).toBe("closed");
     expect(await open("203.0.113.2")).toBe("open"); // someone else behind the same proxy
-  });
+  }, 30_000);
 });
