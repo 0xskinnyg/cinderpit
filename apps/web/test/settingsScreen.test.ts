@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SPELLS } from "@cinderpit/sim";
 import { defaultSettings } from "../src/settings.js";
-import { ROW_FIRST_SPELL, ROW_MASTER, ROW_MUTE, ROW_RESET, ROW_SFX, ROW_COUNT, openSettings, settingsKey, settingsLines, type SettingsScreenState } from "../src/settingsScreen.js";
+import { ROW_FIRST_SPELL, ROW_MASTER, ROW_MUTE, ROW_RESET, ROW_SFX, ROW_THEME, ROW_COUNT, openSettings, settingsKey, settingsLines, type SettingsScreenState } from "../src/settingsScreen.js";
 
 const at = (cursor: number, st = openSettings(defaultSettings())): SettingsScreenState => ({ ...st, cursor });
 
@@ -71,6 +71,13 @@ describe("settingsScreen", () => {
     const r = settingsKey(at(0), "KeyX");
     expect(r.close).toBe(false);
     expect(r.changed).toBe(false);
+  });
+  it("cycles the theme with arrows and Enter, wrapping", () => {
+    expect(settingsKey(at(ROW_THEME), "ArrowRight").state.settings.theme).toBe("ice");
+    expect(settingsKey(at(ROW_THEME), "ArrowRight").changed).toBe(true);
+    expect(settingsKey(at(ROW_THEME), "ArrowLeft").state.settings.theme).toBe("crt");
+    expect(settingsKey(at(ROW_THEME), "Enter").state.settings.theme).toBe("ice");
+    expect(settingsLines(at(ROW_THEME), {})[ROW_THEME]).toContain("Ember");
   });
   it("renders one line per row with a cursor marker and rebind prompt", () => {
     const st = settingsKey(at(ROW_FIRST_SPELL), "Enter").state;

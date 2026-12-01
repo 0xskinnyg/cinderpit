@@ -4,3 +4,4 @@ export * from "./braille.js";
 export * from "./warlock.js";
 export * from "./pillars.js";
 export * from "./ice.js";
+export * from "./theme.js";
