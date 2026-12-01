@@ -1,10 +1,14 @@
 import type { ServerMessage } from "@cinderpit/protocol";
+import { createAudioContext, createSynth, type Synth } from "./audio.js";
+import { loadSettings, saveSettings } from "./settingsStore.js";
+import { openSettings, settingsKey, type SettingsScreenState } from "./settingsScreen.js";
+import { sfxForEvents } from "./sfxEvents.js";
 import { spellForKey } from "./keymap.js";
 import { ShopScreen } from "./shopScreen.js";
 import { asciify, Bits, drawIce, drawPillars, drawPlatforms, ICE_PRIO, PILLAR_PRIO, PLATFORM_PRIO, toBraille, warlockCells, type Cells } from "@cinderpit/render";
 import { botInput, createBrain, createGame, step, SPELL_DEFS, SPELLS, type Brain, type Game, type Input, type SpellId } from "@cinderpit/sim";
 import { Fx, PALETTE } from "./fx.js";
-import { drawBanner, drawBoard, drawMenu, drawOnline, drawResult, drawSpells, drawTop, type OnlineView, type Screen } from "./hud.js";
+import { drawBanner, drawBoard, drawMenu, drawOnline, drawResult, drawSettings, drawSpells, drawTop, type OnlineView, type Screen } from "./hud.js";
 import { OnlineSession } from "./onlineConnect.js";
 import { menuKey, openMenu, type OnlineMenu } from "./onlineMenu.js";
 import { showReconnectBanner, type FlowState } from "./onlineFlow.js";
@@ -43,8 +47,29 @@ function layout(): void {
 }
 addEventListener("resize", layout);
 
+// ---------- settings and sound ----------
+let settings = loadSettings(localStorage);
+let settingsView: SettingsScreenState = openSettings(settings);
+/** The audio context is created on the first key or click, since browsers block audio before a gesture. */
+let synth: Synth | null = null;
+let audioTried = false;
+function ensureAudio(): void {
+  if (audioTried) return;
+  audioTried = true;
+  try {
+    const actx = createAudioContext();
+    if (actx) synth = createSynth(actx, () => settings);
+  } catch { /* no audio */ }
+}
+addEventListener("keydown", ensureAudio, { once: true });
+addEventListener("mousedown", ensureAudio, { once: true });
+function playSfx(events: Parameters<typeof sfxForEvents>[0]): void {
+  if (!synth) return;
+  for (const n of sfxForEvents(events)) synth.play(n);
+}
+
 // ---------- game state ----------
-type Mode = "menu" | "play" | "online";
+type Mode = "menu" | "play" | "online" | "settings";
 let mode: Mode = "menu";
 let game!: Game;
 let brains: Brain[] = [];
@@ -72,6 +97,7 @@ let serverError: string | undefined;
 
 let lobby: LobbyScreen | null = null;
 let countdownStartedAt: number | null = null;
+let lastBeep = -1;
 /** Fake wallet: approves every bet. A real wallet implements the same `Wallet` interface later. */
 const fakeWallet = { confirm: (_amountLamports: string): Promise<boolean> => Promise.resolve(true) };
 function makeLobby(): LobbyScreen {
@@ -89,8 +115,10 @@ function syncOnline(nowMs: number): void {
   else lobby = null;
   if (st?.kind === "countdown") {
     countdownStartedAt ??= nowMs;
+    const left = secondsLeft(countdownStartedAt, nowMs);
+    if (left !== lastBeep) { lastBeep = left; if (left > 0) synth?.play("countdown"); }
     if (secondsLeft(countdownStartedAt, nowMs) === 0) session?.dispatch({ type: "action", action: "countdownDone" });
-  } else countdownStartedAt = null;
+  } else { countdownStartedAt = null; lastBeep = -1; }
   if (st?.kind === "shop") { shopItems = st.items; match?.setItems(st.items); }
   if (st?.kind === "shop") shopScreen.setState({ gold: st.gold, items: st.items, secondsLeft: st.secondsLeft }); else shopScreen.hide();
   if (match && st?.kind !== "countdown" && st?.kind !== "playing" && st?.kind !== "shop") dropMatch();
@@ -118,7 +146,7 @@ let shopItems: readonly string[] = [];
 function onServerMessage(msg: ServerMessage): void {
   if (msg.type === "start") { shopScreen.modes = {}; const id = session?.flow.playerId; if (id != null) match = new OnlineMatch(msg, id, shopItems); }
   else if (msg.type === "snap") match?.onSnap(msg, performance.now());
-  else if (msg.type === "events" && match) fx.events(match.game, msg.events);
+  else if (msg.type === "events" && match) { fx.events(match.game, msg.events); playSfx(msg.events); }
 }
 function dropMatch(): void { shopItems = []; if (match) { match = null; newGame(false); } }
 /** True while an online match is being played: input goes to the server and the sim is not stepped. */
@@ -207,11 +235,20 @@ addEventListener("keydown", (e) => {
     if (!inMatch()) { onlineKey(e); return; }
     if (e.code === "Escape") { e.preventDefault(); leaveOnline(); return; }
   }
+  if (mode === "settings") {
+    e.preventDefault();
+    const r = settingsKey(settingsView, e.code);
+    settingsView = r.state; settings = r.state.settings;
+    if (r.changed) saveSettings(localStorage, settings);
+    if (r.close) mode = "menu";
+    return;
+  }
   if (e.code === "Space") { fast = true; e.preventDefault(); return; }
   const mv = MOVE_CODES[e.code];
   if ((mode === "play" || inMatch()) && mv) { held.add(mv); e.preventDefault(); return; }
   if (mode === "menu") {
     if (e.code === "KeyO") openOnline();
+    else if (e.code === "KeyS") { settingsView = openSettings(settings); mode = "settings"; }
     else if (e.code === "Enter" || e.code === "NumpadEnter") { newGame(true); mode = "play"; helpT = 8; }
     else if (/^(Digit|Numpad)[2-6]$/.test(e.code)) { players = Number(e.code.slice(-1)); newGame(false); }
     else if (e.code === "KeyD") { level = ((level + 1) % 3) as 0 | 1 | 2; newGame(false); }
@@ -219,7 +256,7 @@ addEventListener("keydown", (e) => {
   }
   if (e.code === "Escape") { mode = "menu"; newGame(false); return; }
   if ((e.code === "Enter" || e.code === "NumpadEnter") && game.matchWinner >= 0) { newGame(true); helpT = 8; return; }
-  const sp = spellForKey(e.code, e.key);
+  const sp = spellForKey(e.code, e.key, settings.bindings);
   if (sp) { pendingCast = { spell: sp, x: mouse.x, y: mouse.y }; e.preventDefault(); }
 });
 addEventListener("keyup", (e) => { if (e.code === "Space") fast = false; const mv = MOVE_CODES[e.code]; if (mv) held.delete(mv); });
@@ -252,6 +289,7 @@ function tickOnce(): void {
   step(game, inputs);
   for (const e of game.events) if (e.type === "hit" && e.dmg >= 1) hurtUntil.set(e.target, performance.now() + 140);
   fx.events(game, game.events);
+  if (me >= 0) playSfx(game.events);
 }
 
 // ---------- drawing ----------
@@ -396,7 +434,8 @@ function render(t: number): void {
     screen.put(col - 5, row + 2, `[${"#".repeat(k)}${"-".repeat(8 - k)}]`, hp < 0.3 ? "#ff5040" : "#9fe08a");
   }
 
-  if (mode === "menu") drawMenu(screen, players, level, t);
+  if (mode === "settings") drawSettings(screen, settingsView);
+  else if (mode === "menu") drawMenu(screen, players, level, t);
   else if (mode === "online") {
     const f = session?.flow;
     const inMenu = !f || f.state.kind === "menu";
