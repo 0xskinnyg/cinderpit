@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SPELLS } from "@cinderpit/sim";
+import { SPELLS, type SpellId } from "@cinderpit/sim";
 import { defaultSettings, parseSettings, rebind, serializeSettings } from "../src/settings.js";
 
 describe("settings", () => {
@@ -68,5 +68,15 @@ describe("settings", () => {
     const before = JSON.stringify(d);
     rebind(d, "scourge", "KeyZ");
     expect(JSON.stringify(d)).toBe(before);
+  });
+  it("rejects an unknown spell and returns the same object", () => {
+    const d = defaultSettings();
+    const r = rebind(d, "nope" as SpellId, "KeyZ");
+    expect(r.ok).toBe(false);
+    expect(r.settings).toBe(d);
+  });
+  it("falls back to defaults when bindings is an array or a number", () => {
+    expect(parseSettings(JSON.stringify({ bindings: [] }))).toEqual(defaultSettings());
+    expect(parseSettings(JSON.stringify({ bindings: 5 }))).toEqual(defaultSettings());
   });
 });
