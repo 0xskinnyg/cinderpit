@@ -74,6 +74,8 @@ function playSfx(events: Parameters<typeof sfxForEvents>[0]): void {
 // ---------- game state ----------
 type Mode = "menu" | "play" | "online" | "settings";
 let mode: Mode = "menu";
+/** True once the current online match result has been sent to the desktop shell. */
+let resultReported = false;
 let game!: Game;
 let brains: Brain[] = [];
 let me = -1;
@@ -458,8 +460,15 @@ function render(t: number): void {
       screen.put(2, ROWS - 3, `ROOM ${f.state.code}   ${f.state.players.length} in lobby   ${f.state.isHost ? "[S] start" : "waiting for the host"}   [ESC] leave`, "#e8dccc");
       if (lines && lines.length) screen.put(2, ROWS - 2, lines.join(" "), "#8a7a70");
     } else if (f?.state.kind === "ended") {
-      drawResult(screen, buildResult(f.state.winner, f.locked.players, f.locked.bets, f.playerId));
+      const result = buildResult(f.state.winner, f.locked.players, f.locked.bets, f.playerId);
+      drawResult(screen, result);
+      // Draw runs every frame; report once per match. Kills and deaths are not tracked online yet.
+      if (!resultReported) {
+        resultReported = true;
+        if (!result.spectator) window.cinderpit?.steam.reportMatch({ won: result.won });
+      }
     } else drawOnline(screen, view);
+    if (f?.state.kind !== "ended") resultReported = false;
   } else {
     drawBoard(screen, game, me); drawTop(screen, game); drawSpells(screen, game, me); drawBanner(screen, game, me);
     if (helpT > 0) screen.center(ROWS - 7, "MOVE: WASD / arrows / right-click     CAST: Q G E R T Y C F toward the cursor     LEFT-CLICK: fireball", "#ffe9a8");
