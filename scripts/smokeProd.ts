@@ -47,7 +47,7 @@ export async function checkHealthz(serverUrl: string, deps: SmokeDeps): Promise<
   });
   const run = (async (): Promise<StepResult> => {
     try {
-      const res = await deps.fetch(`${httpBase(serverUrl)}/healthz`);
+      const res = await deps.fetch(`${new URL(httpBase(serverUrl)).origin}/healthz`); // from the origin: the socket URL may carry a path (/ws)
       if (res.status !== 200) return fail(step, `status ${res.status}, expected 200`);
       const body = (await res.text()).trim();
       return body === "ok" ? pass(step) : fail(step, `body ${JSON.stringify(body.slice(0, 40))}, expected "ok"`);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatResult, httpBase, runSmoke, siteOrigin } from "./smokeProd";
+import { checkHealthz, formatResult, httpBase, runSmoke, siteOrigin } from "./smokeProd";
 import type { SmokeDeps, SocketLike } from "./smokeProd";
 
 class FakeSocket implements SocketLike {
@@ -147,5 +147,14 @@ describe("runSmoke", () => {
     await new Promise((r) => setTimeout(r, 0));
     m.timers[m.timers.length - 1]!();
     expect(formatResult((await p)[2]!)).toMatch(/^FAIL snapshot: no snapshot/);
+  });
+});
+
+describe("the health check asks the origin, whatever path the socket URL has", () => {
+  it("wss://host/ws is checked at https://host/healthz, not /ws/healthz", async () => {
+    const asked: string[] = [];
+    const r = await checkHealthz("wss://srv.example.com/ws", { fetch: async (u) => (asked.push(u), { status: 200, text: async () => "ok\n" }), openSocket: () => { throw new Error("unused"); }, setTimer: () => () => {} });
+    expect(r).toEqual({ step: "healthz", ok: true });
+    expect(asked).toEqual(["https://srv.example.com/healthz"]);
   });
 });
