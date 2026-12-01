@@ -21,6 +21,14 @@ describe("vercel.json", () => {
       expect(JSON.stringify(cfg.headers)).toContain("immutable");
     });
   }
+  it("root: routes /ws, /healthz and /metrics to the server function and sets no duration above the Hobby cap", () => {
+    const cfg = load(".");
+    const to = (src: string) => cfg.rewrites.find((r: { source: string }) => r.source === src)?.destination;
+    expect(to("/ws")).toBe("/api/ws");
+    expect(to("/healthz")).toBe("/api/ws");
+    expect(to("/metrics")).toBe("/api/ws");
+    expect(cfg.functions?.["api/ws.mjs"]?.maxDuration ?? 300).toBeLessThanOrEqual(300);
+  });
   it("vite config does not override outDir", () => {
     expect(readFileSync(resolve(root, "apps/web/vite.config.ts"), "utf8")).not.toMatch(/outDir/);
   });

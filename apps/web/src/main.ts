@@ -137,7 +137,7 @@ const shopScreen = new ShopScreen({
 
 function openOnline(): void {
   const r = resolveServerUrl({ envUrl: import.meta.env.VITE_SERVER_URL as string | undefined, location });
-  serverError = r.ok ? undefined : r.error === "no_server_configured" ? "no_server_configured" : "bad_server_url";
+  serverError = r.ok ? undefined : "bad_server_url";
   onlineMenu = openMenu(onlineMenu.name);
   lobby = null; countdownStartedAt = null;
   session = r.ok ? new OnlineSession(webSocketFactory(r.url), NET_TIMERS, () => onlineMenu.name, () => {}, onServerMessage) : null;
