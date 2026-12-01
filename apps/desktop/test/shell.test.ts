@@ -74,5 +74,18 @@ describe("preload", () => {
     expect(Object.keys(api).sort()).toEqual(["platform", "steam"]);
     expect(api.platform).toBe("darwin");
     expect(api).not.toHaveProperty("ipcRenderer");
+    const steam = api.steam as { available: boolean; reportMatch(r: { won: boolean }): void };
+    expect(steam.available).toBe(false);
+    expect(() => steam.reportMatch({ won: true })).not.toThrow();
+  });
+
+  it("forwards reportMatch when injected", () => {
+    const exposed: Record<string, unknown> = {};
+    const seen: unknown[] = [];
+    exposeBridge({ exposeInMainWorld: (k, a) => { exposed[k] = a; } }, "linux", { reportMatch: (r) => seen.push(r) });
+    const steam = (exposed.cinderpit as { steam: { available: boolean; reportMatch(r: { won: boolean }): void } }).steam;
+    expect(steam.available).toBe(true);
+    steam.reportMatch({ won: true });
+    expect(seen).toEqual([{ won: true }]);
   });
 });

@@ -5,3 +5,4 @@ export * from "./window.js";
 export * from "./main.js";
 export * from "./preload.js";
 export * from "./steamworks.js";
+export * from "./achievementTracker.js";
