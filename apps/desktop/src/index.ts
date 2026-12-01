@@ -4,3 +4,4 @@ export * from "./lobbyMap.js";
 export * from "./window.js";
 export * from "./main.js";
 export * from "./preload.js";
+export * from "./steamworks.js";
