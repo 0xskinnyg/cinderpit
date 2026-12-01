@@ -19,6 +19,10 @@ const samples: Message[] = [
   { type: "lobby", code: "ABCD", players, host: 1 },
   { type: "start", seed: 42, cfg: { dt: 0.05, maxHp: 100 }, players },
   {
+    type: "start", seed: 42, players,
+    cfg: { pillarCount: 3, pillarRadius: 0.8, iceCount: 2, iceRadius: 2.5, platformCount: 2, platformRadius: 2 },
+  },
+  {
     type: "snap", tick: 9, ack: 3,
     warlocks: [{ id: 1, x: 1, y: 2, vx: 0, vy: 0, hp: 100, alive: true, cd: { fireball: 0.5 } }],
     missiles: [{ id: 1, kind: "fireball", owner: 1, x: 0, y: 0, vx: 1, vy: 1, r: 0.5 }],
