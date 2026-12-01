@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import { applySnapshot, createGame, onIce, placeIce, resetRound, snapshot, step, type Game } from "../src/index.js";
 
 const P = [{ name: "a" }, { name: "b" }];
-const mk = (seed: number, iceCount = 3, pillarCount = 3): Game => createGame(P, { seed, iceCount, pillarCount });
+const mk = (seed: number, iceCount = 3, pillarCount = 3): Game => createGame(P, { seed, iceCount, pillarCount, platformCount: 0 });
 
 describe("ice terrain", () => {
-  it("is off by default", () => {
-    expect(createGame(P).terrain).toEqual([]);
+  it("is on by default: two ice patches and two platforms, same layout for the same seed", () => {
+    const g = createGame(P, { seed: 9 });
+    expect(g.terrain.filter((t) => t.kind === "ice")).toHaveLength(2);
+    expect(g.terrain.filter((t) => t.kind === "platform")).toHaveLength(2);
+    expect(createGame(P, { seed: 9 }).terrain).toEqual(g.terrain);
   });
   it("is deterministic for the same seed and differs between seeds", () => {
     expect(mk(5).terrain).toEqual(mk(5).terrain);

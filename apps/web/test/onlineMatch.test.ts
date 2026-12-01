@@ -28,7 +28,7 @@ describe("OnlineMatch", () => {
     expect(m.game.terrain.filter((t) => t.kind === "platform")).toHaveLength(2);
     expect(m.game.terrain).toEqual(server.terrain);
     expect(m.game.pillars).toEqual(server.pillars);
-    expect(new OnlineMatch(start, 3).game.terrain).toEqual([]);
+    expect(new OnlineMatch({ ...start, cfg: { iceCount: 0, platformCount: 0 } }, 3).game.terrain).toEqual([]);
   });
 
   it("a snapshot updates the render state", () => {

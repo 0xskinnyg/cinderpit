@@ -38,9 +38,9 @@ export const DEFAULT_CONFIG: Config = {
   winsToMatch: 3,
   pillarCount: 4,
   pillarRadius: 0.8,
-  iceCount: 0,
+  iceCount: 2,
   iceRadius: 2,
-  platformCount: 0,
+  platformCount: 2,
   platformRadius: 2,
 };
 

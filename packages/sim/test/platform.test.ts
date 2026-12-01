@@ -7,8 +7,8 @@ const mk = (seed: number, platformCount = 2, extra: object = {}): Game =>
 const plats = (g: Game) => g.terrain.filter((t) => t.kind === "platform");
 
 describe("platform terrain", () => {
-  it("is off by default", () => {
-    expect(plats(createGame(P))).toEqual([]);
+  it("is on by default", () => {
+    expect(plats(createGame(P))).toHaveLength(2);
   });
   it("is deterministic for the same seed and keeps g.rng untouched", () => {
     expect(plats(mk(5))).toEqual(plats(mk(5)));
