@@ -149,6 +149,7 @@ export function drawOnline(s: Screen, v: OnlineView): void {
 const ERRORS: Record<string, string> = {
   bad_code: "That is not a valid room code.",
   bad_server_url: "The server address is not valid.",
+  no_server_configured: "ONLINE SERVER NOT CONFIGURED",
 };
 
 export function drawResult(s: Screen, r: ResultView): void {

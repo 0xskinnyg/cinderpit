@@ -39,6 +39,7 @@ command ran `pnpm build` (not `vite build` alone), since the `index.html` is pro
 ## Pointing the web client at the game server (after O4 and O8)
 
 Set `VITE_SERVER_URL=wss://your-server.example.com` in the Vercel project's environment variables and redeploy.
+Without `VITE_SERVER_URL` on a `*.vercel.app` host, the online menu shows "ONLINE SERVER NOT CONFIGURED" and opens no socket.
 Without it, the client uses the page's own host.
 
 ## Owner's checklist: go live and smoke check
