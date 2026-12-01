@@ -153,6 +153,37 @@ describe("NetClient", () => {
     expect(got).toEqual([{ type: "end", winner: 2 }]);
   });
 
+  it("closes the first transport when connect() is called twice and ignores its events", () => {
+    const { transports, timers, got, statuses, client } = setup();
+    client.connect();
+    transports[0]!.onopen?.();
+    client.connect();
+    expect(transports.length).toBe(2);
+    expect(transports[0]!.closed).toBe(true);
+    expect(transports[1]!.closed).toBe(false);
+    const n = statuses.length;
+    transports[0]!.serve({ type: "end", winner: 1 });
+    transports[0]!.onclose?.();
+    expect(got).toEqual([]);
+    expect(statuses.length).toBe(n);
+    timers.advance(20000);
+    expect(transports.length).toBe(2);
+    transports[1]!.onopen?.();
+    expect(client.sendInput({ move: { x: 1, y: 0 } })).toBe(0);
+    expect(transports[1]!.sent.filter((m) => m.type === "input").length).toBe(1);
+  });
+
+  it("cancels a pending reconnect when connect() is called again", () => {
+    const { transports, timers, client } = setup();
+    client.connect();
+    transports[0]!.onclose?.(); // schedules a reconnect
+    expect(timers.count).toBe(1);
+    client.connect();
+    expect(transports.length).toBe(2);
+    timers.advance(20000);
+    expect(transports.length).toBe(2);
+  });
+
   it("ignores events from a stale transport", () => {
     const { transports, timers, got, client } = setup();
     client.connect();

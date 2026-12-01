@@ -79,6 +79,12 @@ export class NetClient {
     this.wanted = true;
     this.reconnecting = false;
     this.attempt = 0;
+    // Detach and close any current transport so it cannot leak or fire stale events.
+    this.clearTimers();
+    const old = this.transport;
+    this.transport = null;
+    this.open = false;
+    old?.close();
     this.open_();
   }
 
