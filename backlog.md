@@ -193,6 +193,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   Roboto: first piece merged. Still to do: The settings screen in the menu. Wiring the synth, the volumes and the key bindings into main.ts (sound on casts, hits and deaths). A manual browser check of sound and rebinding, which needs a person.
   Roboto: first piece merged. Still to do: The WebAudio synth (sound effects for casts, hits and deaths, behind an injectable AudioContext interface). The settings screen in the menu. Wiring the bindings and volumes into main.ts. A manual browser check of sound and rebinding.
 - [ ] G7 Themes: ember, ice, void, CRT
+  Roboto: first piece merged. Still to do: A manual browser check of all four themes, which needs a person.
   Roboto: first piece merged. Still to do: Wiring the theme into the scene (step 6), the CRT scanline effect, and a manual browser check of all four themes (needs a person).
 - [ ] G8 Electron shell with steamworks.js (lobbies, achievements)
 - [ ] CIN-39 Increase map size, Add obstacles (pillars, stones that you can use to body block spells like fireball (lightning from the sky still hits if the user is on the spell area)
