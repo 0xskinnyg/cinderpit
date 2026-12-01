@@ -31,7 +31,8 @@ describe("the committed Vercel Function, api/ws.mjs", () => {
   });
 
   it("runs on its own: the production smoke check passes against it (healthz, WebSocket, first snapshot)", async () => {
-    process.env.MAX_CONN_PER_IP = "2";
+    // The bundle reads its limits from the environment; a host (Vercel) that sets ALLOWED_ORIGINS etc. must not change this test.
+    Object.assign(process.env, { MAX_CONN_PER_IP: "2", ALLOWED_ORIGINS: "", MAX_MSGS_PER_SEC: "60", MAX_VIOLATIONS: "3", MAX_MSG_BYTES: "4096" });
     const m = (await import(pathToFileURL(BUNDLE).href)) as { default: Server; stop(): void };
     afterAll(() => { m.stop(); m.default.close(); });
     await new Promise<void>((ok) => m.default.listen(0, "127.0.0.1", ok));
