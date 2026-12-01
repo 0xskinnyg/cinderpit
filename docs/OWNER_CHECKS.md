@@ -53,5 +53,5 @@ Closes: G6 (manual browser check only).
 Closes: ASK-7 (production run). It does not close the browser checks above.
 
 1. Set `VITE_SERVER_URL` to the same `ws://` or `wss://` value as in Vercel.
-2. Run `pnpm smoke:prod https://cinderpit.vercel.app`.
-3. Look for: PASS on every step (healthz, WebSocket, create room, first snapshot). Any FAIL names the step to fix.
+2. Run `pnpm smoke:prod https://cinderpit.vercel.app`. It first prints a `site ... server ...` line. Use it to confirm which server URL was tested.
+3. Look for: `PASS healthz`, `PASS websocket`, `PASS snapshot`, then `SMOKE PASS`. A failure prints `FAIL <step>: <reason>` and then `SMOKE FAIL`. The script stops at the first failing step.
