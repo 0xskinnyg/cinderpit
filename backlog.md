@@ -189,6 +189,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   Roboto: first piece merged. Still to do: Sending pillars to online clients through the protocol and start. Terrain types (ice and platform). Bots avoiding pillars.
   Roboto: first piece merged. Still to do: Rendering pillars in packages/render and apps/web. Sending pillars to online clients through the protocol and start. Terrain types (ice and platform). Bots avoiding pillars.
 - [ ] G6 Sound (WebAudio synth), settings, key rebinding
+  Roboto: first piece merged. Still to do: The settings screen in the menu. Wiring the synth, the volumes and the key bindings into main.ts (sound on casts, hits and deaths). A manual browser check of sound and rebinding, which needs a person.
   Roboto: first piece merged. Still to do: The WebAudio synth (sound effects for casts, hits and deaths, behind an injectable AudioContext interface). The settings screen in the menu. Wiring the bindings and volumes into main.ts. A manual browser check of sound and rebinding.
 - [ ] G7 Themes: ember, ice, void, CRT
 - [ ] G8 Electron shell with steamworks.js (lobbies, achievements)
