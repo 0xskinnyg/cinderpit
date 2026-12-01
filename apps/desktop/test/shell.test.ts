@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createWindowOptions, exposeBridge, isAllowedNavigation, startShell, type ElectronLike } from "../src/index.js";
+import { AchievementTracker, FakeSteam, REPORT_MATCH_CHANNEL, createIpcReporter, createWindowOptions, exposeBridge, isAllowedNavigation, registerSteamIpc, startShell, type ElectronLike } from "../src/index.js";
 
 describe("window", () => {
   it("is locked down", () => {
@@ -87,5 +87,52 @@ describe("preload", () => {
     expect(steam.available).toBe(true);
     steam.reportMatch({ won: true });
     expect(seen).toEqual([{ won: true }]);
+  });
+});
+
+describe("report-match IPC", () => {
+  function setup() {
+    let handler: (e: unknown, p: unknown) => void = () => {};
+    const ipcMain = { on: (ch: string, h: (e: unknown, p: unknown) => void) => { if (ch === REPORT_MATCH_CHANNEL) handler = h; } };
+    const steam = new FakeSteam();
+    steam.init();
+    registerSteamIpc(ipcMain, new AchievementTracker(steam, { wins: 0, matches: 0, kills: 0 }));
+    return { steam, deliver: (p: unknown) => handler({}, p) };
+  }
+
+  it("reporter sends valid payloads on the channel", () => {
+    const send = vi.fn();
+    createIpcReporter(send)({ won: true, kills: 2, deaths: 1 });
+    expect(send).toHaveBeenCalledWith(REPORT_MATCH_CHANNEL, { won: true, kills: 2, deaths: 1 });
+  });
+  it("reporter drops bad payloads", () => {
+    const send = vi.fn();
+    const r = createIpcReporter(send);
+    for (const bad of [{ won: "yes" }, { won: true, kills: NaN }, { won: true, kills: -1 }, { won: true, deaths: 1.5 }, { won: true, kills: Infinity }, null]) {
+      r(bad as never);
+    }
+    expect(send).not.toHaveBeenCalled();
+  });
+  it("main applies a valid report to the tracker", () => {
+    const { steam, deliver } = setup();
+    deliver({ won: true, kills: 1, deaths: 1 });
+    expect(steam.unlocked.has("FIRST_WIN")).toBe(true);
+  });
+  it("main without stats cannot unlock FLAWLESS", () => {
+    const { steam, deliver } = setup();
+    deliver({ won: true });
+    expect(steam.unlocked.has("FIRST_WIN")).toBe(true);
+    expect(steam.unlocked.has("FLAWLESS")).toBe(false);
+  });
+  it("main drops malformed payloads", () => {
+    const { steam, deliver } = setup();
+    for (const bad of [undefined, "x", { won: 1 }, { won: true, kills: -1 }, { won: true, deaths: NaN }, { won: true, kills: "3" }]) deliver(bad);
+    expect(steam.unlocked.size).toBe(0);
+  });
+  it("without a reporter the bridge is unavailable and reporting is a no-op", () => {
+    let api: { steam: { available: boolean; reportMatch(r: { won: boolean }): void } } | undefined;
+    exposeBridge({ exposeInMainWorld: (_k, a) => { api = a as never; } }, "darwin");
+    expect(api?.steam.available).toBe(false);
+    expect(() => api?.steam.reportMatch({ won: true })).not.toThrow();
   });
 });
