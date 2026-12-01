@@ -196,6 +196,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   Roboto: first piece merged. Still to do: A manual browser check of all four themes, which needs a person.
   Roboto: first piece merged. Still to do: Wiring the theme into the scene (step 6), the CRT scanline effect, and a manual browser check of all four themes (needs a person).
 - [ ] G8 Electron shell with steamworks.js (lobbies, achievements)
+  Roboto: first piece merged. Still to do: The Electron main process and preload (BrowserWindow loading apps/web/dist/index.html). The real steamworks.js implementation of SteamApi. Wiring achievements and lobbies into the game flow. Packaging. A manual check inside Steam that lobbies and achievements work, which needs a person.
 - [ ] CIN-39 Increase map size, Add obstacles (pillars, stones that you can use to body block spells like fireball (lightning from the sky still hits if the user is on the spell area)
 - [ ] CIN-40 Add multiplayer PvP with the pre-game lobby (check ASK3)
 - [x] CIN-44 Get Started To start counting visitors and page views, follow these steps. Next.js 1 Install our package Start by installing @vercel/analytics in your existing project. npm yarn pnpm npm i @vercel/analytics 2 Add the React component Import and use t
