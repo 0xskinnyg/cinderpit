@@ -45,10 +45,16 @@ export function sceneColors(theme: Theme): SceneColors {
   };
 }
 
-/** RGB of one lava cell for noise value n in 0..1. */
+/**
+ * RGB of one lava cell for noise value n in 0..1. Per-channel shape matches the
+ * original ember look (r 55+200n, g 6+130n², b 5+14n) when the base is #ff8813.
+ */
 export function lavaPixel(lava: Rgb, n: number): Rgb {
-  const k = 0.22 + 0.78 * n;
-  return [Math.round(lava[0] * k), Math.round(lava[1] * k), Math.round(lava[2] * k)];
+  return [
+    Math.round(lava[0] * (0.216 + 0.784 * n)),
+    Math.round(lava[1] * (0.044 + 0.956 * n * n)),
+    Math.round(lava[2] * (0.26 + 0.74 * n)),
+  ];
 }
 
 export interface ScanlineParams {

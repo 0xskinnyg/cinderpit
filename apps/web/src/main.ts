@@ -5,7 +5,7 @@ import { openSettings, settingsKey, type SettingsScreenState } from "./settingsS
 import { sfxForEvents } from "./sfxEvents.js";
 import { spellForKey } from "./keymap.js";
 import { ShopScreen } from "./shopScreen.js";
-import { asciify, Bits, scanlineParams, THEMES, drawIce, drawPillars, drawPlatforms, ICE_PRIO, PILLAR_PRIO, PLATFORM_PRIO, toBraille, warlockCells, type Cells } from "@cinderpit/render";
+import { asciify, Bits, THEMES, drawIce, drawPillars, drawPlatforms, ICE_PRIO, PILLAR_PRIO, PLATFORM_PRIO, toBraille, warlockCells, type Cells } from "@cinderpit/render";
 import { botInput, createBrain, createGame, step, SPELL_DEFS, SPELLS, type Brain, type Game, type Input, type SpellId } from "@cinderpit/sim";
 import { Fx, PALETTE } from "./fx.js";
 import { drawBanner, drawBoard, drawMenu, drawOnline, drawResult, drawSettings, drawSpells, drawTop, type OnlineView, type Screen } from "./hud.js";
@@ -21,6 +21,7 @@ import { resolveServerUrl } from "./serverUrl.js";
 import { webSocketFactory } from "./net.js";
 import { buildResult } from "./resultModel.js";
 import { OnlineMatch, matchOverlay } from "./onlineMatch.js";
+import { drawScanlines } from "./scanlines.js";
 import { COLS, ROWS, Scene, makeView, toCellX, toCellY, type View } from "./scene.js";
 
 const NAMES = ["YOU", "IGNIS", "VOLT", "MORTIS", "NYX", "KAEL"];
@@ -365,12 +366,6 @@ function drawWarlock(w: Game["warlocks"][number], cx: number, cy: number, color:
   return { top: Math.floor(oy / chh), bottom: Math.ceil((oy + sp.rows * chk) / chh) };
 }
 
-/** Dark horizontal lines over the finished frame (CRT theme). */
-function drawScanlines(c: CanvasRenderingContext2D, w: number, h: number, period: number, strength: number): void {
-  c.globalAlpha = 1; c.fillStyle = `rgba(0,0,0,${strength})`;
-  for (let y = 0; y < h; y += period) c.fillRect(0, y, w, 1);
-}
-
 let frame = 0;
 function render(t: number): void {
   if (match && inMatch()) { game = match.view(performance.now()); me = match.myId; }
@@ -473,8 +468,7 @@ function render(t: number): void {
     screen.put(Math.round(mouse.col - 0.5), Math.round(mouse.row - 0.5), "+", "#ffffff");
   }
   if (mode !== "play") screen.put(Math.round(mouse.col - 0.5), Math.round(mouse.row - 0.5), "+", "#ffffff");
-  const sl = scanlineParams(THEMES[settings.theme]);
-  if (sl.enabled) drawScanlines(ctx, W, H, sl.period, sl.strength);
+  drawScanlines(ctx, THEMES[settings.theme], W, H);
   frame++;
 }
 
