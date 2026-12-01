@@ -4,6 +4,7 @@ import { COLS, ROWS, shrinkIn } from "./scene.js";
 import { PALETTE } from "./fx.js";
 import { goldLine, spellLabel } from "./shopModel.js";
 import type { ResultView } from "./resultModel.js";
+import { settingsLines, type SettingsScreenState } from "./settingsScreen.js";
 
 export interface Screen {
   put(col: number, row: number, s: string, color: string, alpha?: number): void;
@@ -97,6 +98,7 @@ export function drawMenu(s: Screen, players: number, level: number, t: number): 
   const lv = ["EASY", "NORMAL", "HARD"][level]!;
   s.center(22, Math.floor(t * 2) % 2 ? "[ ENTER ]  P L A Y" : "  ENTER   P L A Y", "#ffe08a");
   s.center(23, "[ O ]  PLAY ONLINE", "#9fe08a");
+  s.center(25, "[ S ]  SETTINGS", "#9fc8e0");
   s.center(24, `[2-6] warlocks: ${players}      [D] bots: ${lv}`, "#c8b4a0");
   s.center(27, "WASD or RIGHT-CLICK move     Q G E R T Y C F cast at the cursor     LEFT-CLICK fireball", "#c8b4a0");
   const rows = [
@@ -107,6 +109,14 @@ export function drawMenu(s: Screen, players: number, level: number, t: number): 
   ];
   rows.forEach((r, i) => s.put(x0 - 1, 30 + i, r, "#a89684"));
   s.center(36, "The more damage they have taken, the farther they fly.", "#ff9a5a");
+}
+
+export function drawSettings(s: Screen, st: SettingsScreenState): void {
+  s.plate(Math.floor(COLS / 2) - 30, 8, 60, 26, 0.92);
+  s.center(10, "S E T T I N G S", "#ffe08a");
+  settingsLines(st, SPELL_NAMES).forEach((l, i) => s.put(Math.floor(COLS / 2) - 26, 13 + i + (i >= 3 ? 1 : 0), l, i === st.cursor ? "#ffe9a8" : "#c8b4a0"));
+  if (st.message) s.center(29, st.message, "#ff9a6a");
+  s.center(32, "[UP/DOWN] move  [LEFT/RIGHT] volume  [ENTER] change  [ESC] back", "#8a7a70");
 }
 
 export interface OnlineView {
