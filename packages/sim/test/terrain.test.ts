@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applySnapshot, createGame, onIce, placeIce, resetRound, snapshot, step, type Game } from "../src/index.js";
+import { applySnapshot, createGame, onIce, placeIce, placePlatforms, resetRound, snapshot, step, type Game } from "../src/index.js";
 
 const P = [{ name: "a" }, { name: "b" }];
 const mk = (seed: number, iceCount = 3, pillarCount = 3): Game => createGame(P, { seed, iceCount, pillarCount, platformCount: 0 });
@@ -35,7 +35,8 @@ describe("ice terrain", () => {
   });
   it("makes a warlock slide further than on normal ground", () => {
     const slide = (ice: boolean): number => {
-      const g = createGame(P, { seed: 3, iceCount: ice ? 1 : 0, iceRadius: 50, pillarCount: 0 });
+      const g = createGame(P, { seed: 3, iceCount: 0, platformCount: 0, pillarCount: 0 });
+      if (ice) g.terrain = [{ kind: "ice", x: 0, y: 0, r: 50 }];
       while (g.phase === "countdown") step(g);
       const w = g.warlocks[0]!;
       w.x = 0; w.y = 0; w.vx = 4; w.vy = 0; w.dest = null;
@@ -53,5 +54,25 @@ describe("ice terrain", () => {
     expect(a.terrain).not.toEqual(b.terrain);
     applySnapshot(b, snapshot(a));
     expect(b.terrain).toEqual(a.terrain);
+  });
+});
+
+describe("terrain and spawn points", () => {
+  it("never covers a spawn point with the default config, across seeds, rounds and player counts", () => {
+    for (let seed = 1; seed < 60; seed++) {
+      for (const n of [2, 3, 4, 6]) {
+        const g = createGame(Array.from({ length: n }, (_, i) => ({ name: `P${i}` })), { seed });
+        for (let round = 1; round <= 4; round++) {
+          g.round = round;
+          resetRound(g);
+          for (const w of g.warlocks) for (const t of g.terrain) expect(Math.hypot(t.x - w.x, t.y - w.y)).toBeGreaterThan(t.r);
+        }
+      }
+    }
+  });
+  it("placeIce and placePlatforms reject a spot that covers a spawn", () => {
+    const wall = [{ x: 0, y: 0 }];
+    expect(placeIce(1, 1, 3, 100, 10, [], wall)).toEqual([]);
+    expect(placePlatforms(1, 1, 3, 100, 10, [], [], wall)).toEqual([]);
   });
 });
