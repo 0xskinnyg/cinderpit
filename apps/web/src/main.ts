@@ -5,7 +5,7 @@ import { openSettings, settingsKey, type SettingsScreenState } from "./settingsS
 import { sfxForEvents } from "./sfxEvents.js";
 import { spellForKey } from "./keymap.js";
 import { ShopScreen } from "./shopScreen.js";
-import { asciify, Bits, drawIce, drawPillars, drawPlatforms, ICE_PRIO, PILLAR_PRIO, PLATFORM_PRIO, toBraille, warlockCells, type Cells } from "@cinderpit/render";
+import { asciify, Bits, scanlineParams, THEMES, drawIce, drawPillars, drawPlatforms, ICE_PRIO, PILLAR_PRIO, PLATFORM_PRIO, toBraille, warlockCells, type Cells } from "@cinderpit/render";
 import { botInput, createBrain, createGame, step, SPELL_DEFS, SPELLS, type Brain, type Game, type Input, type SpellId } from "@cinderpit/sim";
 import { Fx, PALETTE } from "./fx.js";
 import { drawBanner, drawBoard, drawMenu, drawOnline, drawResult, drawSettings, drawSpells, drawTop, type OnlineView, type Screen } from "./hud.js";
@@ -50,6 +50,7 @@ addEventListener("resize", layout);
 // ---------- settings and sound ----------
 let settings = loadSettings(localStorage);
 let settingsView: SettingsScreenState = openSettings(settings);
+scene.setTheme(settings.theme);
 /** The audio context is created on the first key or click, since browsers block audio before a gesture. */
 let synth: Synth | null = null;
 let audioTried = false;
@@ -238,7 +239,7 @@ addEventListener("keydown", (e) => {
   if (mode === "settings") {
     e.preventDefault();
     const r = settingsKey(settingsView, e.code);
-    settingsView = r.state; settings = r.state.settings;
+    settingsView = r.state; settings = r.state.settings; scene.setTheme(settings.theme);
     if (r.changed) saveSettings(localStorage, settings);
     if (r.close) mode = "menu";
     return;
@@ -364,13 +365,19 @@ function drawWarlock(w: Game["warlocks"][number], cx: number, cy: number, color:
   return { top: Math.floor(oy / chh), bottom: Math.ceil((oy + sp.rows * chk) / chh) };
 }
 
+/** Dark horizontal lines over the finished frame (CRT theme). */
+export function drawScanlines(c: CanvasRenderingContext2D, w: number, h: number, period: number, strength: number): void {
+  c.globalAlpha = 1; c.fillStyle = `rgba(0,0,0,${strength})`;
+  for (let y = 0; y < h; y += period) c.fillRect(0, y, w, 1);
+}
+
 let frame = 0;
 function render(t: number): void {
   if (match && inMatch()) { game = match.view(performance.now()); me = match.myId; }
   const img = scene.draw(game, view, t, fx, me);
   const a = asciify(img.data, COLS, ROWS, frame);
   ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
-  ctx.fillStyle = "#050302"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = THEMES[settings.theme].background; ctx.fillRect(0, 0, W, H);
   ctx.globalAlpha = 0.38; ctx.imageSmoothingEnabled = true;
   ctx.drawImage(scene.canvas, 0, 0, W, H);
   ctx.globalAlpha = 1;
@@ -466,6 +473,8 @@ function render(t: number): void {
     screen.put(Math.round(mouse.col - 0.5), Math.round(mouse.row - 0.5), "+", "#ffffff");
   }
   if (mode !== "play") screen.put(Math.round(mouse.col - 0.5), Math.round(mouse.row - 0.5), "+", "#ffffff");
+  const sl = scanlineParams(THEMES[settings.theme]);
+  if (sl.enabled) drawScanlines(ctx, W, H, sl.period, sl.strength);
   frame++;
 }
 
