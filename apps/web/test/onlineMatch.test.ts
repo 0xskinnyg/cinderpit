@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ServerMessage } from "@cinderpit/protocol";
 import { createGame } from "@cinderpit/sim";
-import { OnlineMatch, matchOverlay, withoutUnownedUltimate } from "../src/onlineMatch.js";
+import { OnlineMatch, matchOverlay, warlockIdFor, withoutUnownedUltimate } from "../src/onlineMatch.js";
 import { initialFlow } from "../src/onlineFlow.js";
 import type { Snap } from "../src/snapshotBuffer.js";
 
@@ -99,5 +99,28 @@ describe("matchOverlay", () => {
     expect(matchOverlay({ ...f, status: "open" })).toEqual(["ping 42 ms"]);
     expect(matchOverlay({ ...f, status: "reconnecting" })).toEqual(["RECONNECTING...", "ping 42 ms"]);
     expect(matchOverlay({ ...f, status: "reconnecting", state: { kind: "menu" } })).toEqual(["ping 42 ms"]);
+  });
+});
+
+describe("warlockIdFor", () => {
+  const lobby = [{ id: 7, color: 2 }, { id: 9, color: 0 }, { id: 11 }];
+  it("maps the session id to the warlock seat, which is the lobby colour", () => {
+    expect(warlockIdFor(7, lobby)).toBe(2);
+    expect(warlockIdFor(9, lobby)).toBe(0);
+  });
+  it("falls back to the session id when there is no colour or no lobby entry", () => {
+    expect(warlockIdFor(11, lobby)).toBe(11);
+    expect(warlockIdFor(4, lobby)).toBe(4);
+  });
+  it("a session id that differs from its seat still predicts and is acknowledged on the own warlock", () => {
+    const s: StartMsg = { type: "start", seed: 7, cfg: {}, players: [{ id: 0, name: "B", color: 0, bot: true }, { id: 1, name: "A", color: 1 }] };
+    const mine = warlockIdFor(8, [{ id: 8, color: 1 }]);
+    const m = new OnlineMatch(s, mine);
+    const sent: number[] = [];
+    m.sendInput(() => { sent.push(1); return sent.length - 1; }, { move: { x: 5, y: 0 } });
+    expect(m.myId).toBe(1);
+    expect(m.game.warlocks.some((w) => w.id === m.myId)).toBe(true);
+    m.onSnap({ type: "snap", tick: 1, ack: 0, warlocks: [wl(0, -3), wl(1, 2)], missiles: [], zones: [], arena: { radius: 9 } }, 1000);
+    expect(m.view(1200).warlocks.find((w) => w.id === 1)).toBeDefined();
   });
 });

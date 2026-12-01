@@ -88,3 +88,11 @@ export function matchOverlay(f: Flow): string[] {
   if (f.pingMs !== null) out.push(`ping ${Math.round(f.pingMs)} ms`);
   return out;
 }
+
+/**
+ * The warlock id a player controls. The server seats each human at the warlock index equal to their lobby
+ * colour, which is not the session id from `welcome`. Falls back to the session id when the lobby is unknown.
+ */
+export function warlockIdFor(playerId: number, lobbyPlayers: readonly { id: number; color?: number }[]): number {
+  return lobbyPlayers.find((p) => p.id === playerId)?.color ?? playerId;
+}
