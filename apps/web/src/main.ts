@@ -20,7 +20,7 @@ import { loadSkin, saveSkin } from "./skin.js";
 import { resolveServerUrl } from "./serverUrl.js";
 import { webSocketFactory } from "./net.js";
 import { buildResult } from "./resultModel.js";
-import { OnlineMatch, matchOverlay } from "./onlineMatch.js";
+import { OnlineMatch, matchOverlay, warlockIdFor } from "./onlineMatch.js";
 import { injectAnalytics } from "./analytics.js";
 import { soloConfig } from "./soloConfig.js";
 import { createMatchReporter } from "./matchReport.js";
@@ -153,8 +153,11 @@ function leaveOnline(): void { session?.dispatch({ type: "action", action: "leav
 let match: OnlineMatch | null = null;
 /** Items from the latest shop state: they decide whether an online F cast is predicted. */
 let shopItems: readonly string[] = [];
+/** Latest lobby roster: it maps our session id to the warlock seat (colour) the server gives us at `start`. */
+let lobbyPlayers: { id: number; color?: number }[] = [];
 function onServerMessage(msg: ServerMessage): void {
-  if (msg.type === "start") { shopScreen.modes = {}; const id = session?.flow.playerId; if (id != null) match = new OnlineMatch(msg, id, shopItems); }
+  if (msg.type === "lobby") lobbyPlayers = msg.players;
+  else if (msg.type === "start") { shopScreen.modes = {}; const id = session?.flow.playerId; if (id != null) match = new OnlineMatch(msg, warlockIdFor(id, lobbyPlayers), shopItems); }
   else if (msg.type === "snap") match?.onSnap(msg, performance.now());
   else if (msg.type === "events" && match) { fx.events(match.game, msg.events); playSfx(msg.events); }
 }

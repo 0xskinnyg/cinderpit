@@ -133,6 +133,24 @@ describe("Room", () => {
     expect(snap && snap.type === "snap" && snap.ack).toBe(5);
   });
 
+  it("input from a session whose id differs from its seat moves that seat's warlock, and bots keep their own brains", () => {
+    const r = new Room({ seed: 1, seats: 3 });
+    r.join(8, "a");
+    r.join(9, "b");
+    r.start(8);
+    const out0 = r.advance(0);
+    const startMsg = out0.get(8)!.find((m) => m.type === "start");
+    // The seat is the lobby colour, not the session id: start carries warlock ids 0..2.
+    expect(startMsg && startMsg.type === "start" && startMsg.players.map((p) => p.id)).toEqual([0, 1, 2]);
+    r.game!.phase = "fight"; // input is ignored during the countdown
+    r.queueInput(9, 3, { move: { x: 4, y: 0 } });
+    r.advance(TICK_MS + 1);
+    const w = r.game!.warlocks;
+    expect(w[1]!.dest).not.toBeNull();
+    expect(w[0]!.dest).toBeNull();
+    expect(w[2]!.bot).toBe(true);
+  });
+
   it("drops the backlog after a stall: the next tick-length advance runs exactly one tick", () => {
     const r = new Room({ seed: 1 });
     r.join(1, "a"); r.start(1);
