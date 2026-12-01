@@ -366,7 +366,7 @@ function drawWarlock(w: Game["warlocks"][number], cx: number, cy: number, color:
 }
 
 /** Dark horizontal lines over the finished frame (CRT theme). */
-export function drawScanlines(c: CanvasRenderingContext2D, w: number, h: number, period: number, strength: number): void {
+function drawScanlines(c: CanvasRenderingContext2D, w: number, h: number, period: number, strength: number): void {
   c.globalAlpha = 1; c.fillStyle = `rgba(0,0,0,${strength})`;
   for (let y = 0; y < h; y += period) c.fillRect(0, y, w, 1);
 }
