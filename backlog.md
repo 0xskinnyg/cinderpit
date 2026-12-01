@@ -226,7 +226,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
 - [x] CIN-45 Fix index-CVo6xNsU.js:1 WebSocket connection to 'wss://cinderpit.vercel.app/' failed: (done: the server now runs as a Vercel Function at /ws, see docs/DEPLOY.md; owner confirms with pnpm smoke:prod https://cinderpit.vercel.app)
   Roboto: first piece merged. Still to do: The owner must set VITESERVERURL and ALLOWEDORIGINS in Vercel and Fly, deploy the server and redeploy the web client. This change only turns the opaque failure into a clear message.
 - [x] CIN-46 Deploy the server to Vercel and configure vite server url (done: the server now runs as a Vercel Function at /ws, see docs/DEPLOY.md; owner confirms with pnpm smoke:prod https://cinderpit.vercel.app)
-- [ ] CIN-50 [bug] Vercel deployment pnpm test error
+- [x] CIN-50 [bug] Vercel deployment pnpm test error
   apps/web/test/soloConfig.test.ts (1 test) 10ms
   ✓ apps/server/test/itemIds.test.ts (2 tests) 3ms
   ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
@@ -248,3 +248,9 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   Evidence: `apps/web/src/net.ts:78` (`connect()` calls `open_()` without closing the current transport). A reviewer noted this and it was never fixed. In `connect()`, close and detach any existing transport first, and ignore events from the old one. Add a test in `apps/web/test/net.test.ts` with a fake transport. Calling `connect()` twice must close the first transport and leave only one open. Done when that test passes and `pnpm typecheck && pnpm test` pass.
 - [ ] IMP-3 Write docs/OWNER_CHECKS.md with the manual checks that remain
   Evidence: the backlog notes on ASK-11, ASK-7, G5 and G6 all say only a manual browser check is left. Create `docs/OWNER_CHECKS.md` with a numbered list. Each item gives the exact commands (`pnpm build`, `pnpm --filter @cinderpit/server start` or the Vercel URL, `pnpm smoke:prod https://cinderpit.vercel.app`) and what to look for. Cover these checks: (1) in two tabs, create a room and join it, then the host adds and removes bots and the seat count follows; (2) start the match and check that your own warlock moves and casts, and that the result screen shows; (3) pillars and terrain render and block missiles (G5); (4) sound plays and key rebinding works (G6). State beside each item which backlog task it closes. Before writing the commands, confirm the exact script names in `package.json`. Done when the file exists and every command in it matches a real script.
+- [ ] CIN-54 Online game needs to remove "Fight" text after 3 seconds.
+- [ ] CIN-55 Online game needs a finish (victory/defeat)
+- [ ] CIN-56 Eye hurts just by playing the game, player is not featured enough visibility.People would like more if its monochromatic (theres too much colors in it) - Also just improve the colors to not hurt the eye overall, improve the map too and add 2 more maps
+  You can split this task into multiple ones.
+- [ ] CIN-57 Add pixel font to improve UI
+- [ ] CIN-58 Use the images attached (in the JIRA ticket) - to improve the art overall (keep less pixels and details - Characters should be more identifiable amongst the terrain)
