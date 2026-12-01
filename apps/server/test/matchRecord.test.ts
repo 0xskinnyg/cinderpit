@@ -8,7 +8,7 @@ import { ConfigError, parseConfig } from "../src/config.js";
 function finishedRoom(): Room {
   const r = new Room({ seed: 5 });
   r.join(1, "a"); r.join(2, "b");
-  r.start(1);
+  r.setBots(1, 3); r.start(1);
   let t = 0;
   r.advance(t);
   for (let i = 0; i < 30000 && !r.record; i++) {
@@ -22,7 +22,7 @@ function finishedRoom(): Room {
 describe("match record", () => {
   it("is null until the match ends", () => {
     const r = new Room({ seed: 1 });
-    r.join(1, "a"); r.start(1); r.advance(0); r.advance(TICK_MS);
+    r.join(1, "a"); r.setBots(1, 3); r.start(1); r.advance(0); r.advance(TICK_MS);
     expect(r.record).toBeNull();
   });
 

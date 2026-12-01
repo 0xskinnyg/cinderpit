@@ -7645,6 +7645,7 @@ const ClientMessage = discriminatedUnionType("type", [
   objectType({ type: literalType("join"), code: stringType().min(1).max(16) }).strict(),
   objectType({ type: literalType("quickplay") }).strict(),
   objectType({ type: literalType("ready") }).strict(),
+  objectType({ type: literalType("setBots"), count: int.min(0).max(3) }).strict(),
   objectType({ type: literalType("bet"), amountLamports: presetLamports }).strict(),
   objectType({
     type: literalType("input"),
@@ -7660,7 +7661,7 @@ const ClientMessage = discriminatedUnionType("type", [
 ]);
 const ServerMessage = discriminatedUnionType("type", [
   objectType({ type: literalType("welcome"), id: int, token: stringType().max(128) }).strict(),
-  objectType({ type: literalType("lobby"), code: stringType().max(16), players: arrayType(PlayerInfo).max(16), host: int }).strict(),
+  objectType({ type: literalType("lobby"), code: stringType().max(16), players: arrayType(PlayerInfo).max(16), host: int, bots: int.min(0).max(3) }).strict(),
   objectType({ type: literalType("bets"), entries: arrayType(BetEntry).max(16), poolLamports: lamportsStr }).strict(),
   objectType({ type: literalType("start"), seed: int, cfg: recordType(num), players: arrayType(PlayerInfo).max(16) }).strict(),
   objectType({
@@ -21764,6 +21765,8 @@ class Room {
   game = null;
   members = [];
   hostId = -1;
+  /** Bots the host asked for; only these fill seats at start. */
+  botCount = 0;
   brains = /* @__PURE__ */ new Map();
   outbox = /* @__PURE__ */ new Map();
   lastMs = null;
@@ -21791,6 +21794,9 @@ class Room {
   get host() {
     return this.hostId;
   }
+  get bots() {
+    return this.botCount;
+  }
   get playerIds() {
     return this.members.map((m) => m.id);
   }
@@ -21803,12 +21809,13 @@ class Room {
     return this.members.map((m) => ({ id: m.id, name: m.name, color: m.color }));
   }
   broadcastLobby() {
-    const msg = { type: "lobby", code: this.code, players: this.infos(), host: this.hostId };
+    const msg = { type: "lobby", code: this.code, players: this.infos(), host: this.hostId, bots: this.botCount };
     for (const m of this.members) this.send(m.id, msg);
   }
   /** Add a player before the match starts. The first joiner is the host. */
   join(playerId, name, fakeBalance = DEFAULT_FAKE_BALANCE) {
     if (this.started || this.members.length >= this.seats || this.members.some((m) => m.id === playerId)) return false;
+    if (this.members.length + this.botCount >= this.seats) this.botCount = Math.max(0, this.seats - this.members.length - 1);
     this.members.push({ id: playerId, name, warlock: -1, seq: 0, pending: null, awaySince: null, color: this.freeColor(), balance: fakeBalance, bet: null });
     if (this.hostId < 0) this.hostId = playerId;
     this.send(playerId, { type: "welcome", id: playerId, token: "" });
@@ -21919,14 +21926,26 @@ class Room {
     const bets = this.members.filter((m) => m.bet !== null).map((m) => ({ playerId: String(m.id), lamports: m.bet }));
     return computePayouts(bets, winnerPlayerIds.map(String));
   }
-  /** Host only. Fills empty seats with bots and creates the game. */
+  /** Host only, lobby only. Sets the bot count, clamped so humans plus bots fit in the seats. */
+  setBots(playerId, count) {
+    if (this.started) return this.reject(playerId, "already_started", "the match has started");
+    if (playerId !== this.hostId) return this.reject(playerId, "not_host", "only the host can set bots");
+    this.botCount = Math.max(0, Math.min(Math.floor(count), this.seats - this.members.length));
+    this.broadcastLobby();
+    return true;
+  }
+  /** Host only. Seats the humans plus the chosen bots and creates the game. Needs at least 2 seats. */
   start(playerId) {
     if (this.started) return false;
     if (playerId !== this.hostId) {
       this.send(playerId, { type: "error", code: "not_host", message: "only the host can start" });
       return false;
     }
-    const seatCount = Math.max(this.seats, ...this.members.map((m) => m.color + 1));
+    if (this.members.length + this.botCount < 2) {
+      this.send(playerId, { type: "error", code: "too_few_players", message: "add a bot or wait for another player" });
+      return false;
+    }
+    const seatCount = Math.max(this.members.length + this.botCount, ...this.members.map((m) => m.color + 1));
     const seatOf = Array.from({ length: seatCount }, () => null);
     for (const m of this.members) seatOf[m.color] = m;
     let botNo = 0;
@@ -22399,6 +22418,12 @@ class Hub {
         this.matchmaker.enqueue(s.id, this.lastNow);
         return;
       }
+      case "setBots": {
+        if (!s.room) return this.fail(s, "not_in_room", "not in a room");
+        s.room.setBots(s.id, m.count);
+        this.deliver(s.room.drain());
+        return;
+      }
       case "ready": {
         if (!s.room) return this.fail(s, "not_in_room", "not in a room");
         s.room.start(s.id);
@@ -22491,6 +22516,7 @@ class Hub {
       return;
     }
     for (const s of members) this.seat(room, s);
+    room.setBots(members[0].id, room.seats - room.playerIds.length);
     room.start(members[0].id);
     this.deliver(room.drain());
   }

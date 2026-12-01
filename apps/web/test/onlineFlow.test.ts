@@ -6,7 +6,7 @@ import type { Flow, FlowEvent } from "../src/onlineFlow";
 const run = (f: Flow, ...evs: FlowEvent[]) => evs.reduce((acc, e) => reduce(acc.flow, e), { flow: f, send: [], connect: false, close: false } as ReturnType<typeof reduce>);
 const msg = (m: ServerMessage): FlowEvent => ({ type: "message", msg: m });
 const players = [{ id: 1, name: "A" }, { id: 2, name: "B" }];
-const lobby = (host: number): ServerMessage => ({ type: "lobby", code: "ABCD", players, host });
+const lobby = (host: number): ServerMessage => ({ type: "lobby", code: "ABCD", players, host, bots: 0 });
 const start: ServerMessage = { type: "start", seed: 1, cfg: {}, players };
 
 describe("onlineFlow", () => {
@@ -158,5 +158,14 @@ describe("onlineFlow shop", () => {
     expect(reduce(playing().flow, { type: "mode", spell: "lightning", mode: "b" }).send).toEqual([]);
     const a = reduce(playing().flow, msg(shop(20, 30)));
     expect(reduce(a.flow, { type: "mode", spell: "lightning", mode: "b" }).send).toEqual([{ type: "mode", spell: "lightning", mode: "b" }]);
+  });
+  it("setBots is sent by the host only, in the lobby, and the lobby message sets bots", () => {
+    const welcome = msg({ type: "welcome", id: 1, token: "t" });
+    const host = run(initialFlow(), { type: "action", action: "create" }, welcome, msg({ ...(lobby(1) as object), bots: 2 } as ServerMessage));
+    expect(host.flow.state).toMatchObject({ kind: "lobby", bots: 2, isHost: true });
+    expect(reduce(host.flow, { type: "setBots", count: 3 }).send).toEqual([{ type: "setBots", count: 3 }]);
+    const guest = run(initialFlow(), { type: "action", action: "create" }, welcome, msg(lobby(2)));
+    expect(reduce(guest.flow, { type: "setBots", count: 1 }).send).toEqual([]);
+    expect(reduce(initialFlow(), { type: "setBots", count: 1 }).send).toEqual([]);
   });
 });

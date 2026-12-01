@@ -26,6 +26,8 @@ export interface AgentOptions {
   token?: string;
   /** Send `ready` after entering a room (the host's `ready` starts the match). Default true. */
   autoReady?: boolean;
+  /** Bots the host asks for before `ready` (hosts only; the server no longer fills seats itself). Default 3. */
+  bots?: number;
 }
 
 type Start = Extract<ServerMessage, { type: "start" }>;
@@ -73,6 +75,7 @@ export class AgentClient {
         if (me?.color !== undefined) this.selfId = me.color;
         if ((this.o.autoReady ?? true) && !this.readySent && this.status === "lobby") {
           this.readySent = true;
+          if (msg.host === this.playerId) this.send({ type: "setBots", count: this.o.bots ?? 3 });
           this.send({ type: "ready" });
         }
         return;

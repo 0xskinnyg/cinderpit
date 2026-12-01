@@ -78,7 +78,7 @@ describe("runSmoke", () => {
     expect(r.map(formatResult)).toEqual(["PASS healthz", "PASS websocket", "PASS snapshot"]);
     expect(m.seen.fetched).toBe("https://srv.example.com/healthz");
     expect(m.seen.origin).toBe("https://game.example.com");
-    expect(m.sock.sent.map((s) => (JSON.parse(s) as { type: string }).type)).toEqual(["hello", "create", "ready"]);
+    expect(m.sock.sent.map((s) => (JSON.parse(s) as { type: string }).type)).toEqual(["hello", "create", "setBots", "ready"]);
     expect(m.sock.closed).toBe(true);
   });
   it("fails on a bad site url without any request", async () => {

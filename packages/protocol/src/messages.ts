@@ -50,6 +50,7 @@ export const ClientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("join"), code: z.string().min(1).max(16) }).strict(),
   z.object({ type: z.literal("quickplay") }).strict(),
   z.object({ type: z.literal("ready") }).strict(),
+  z.object({ type: z.literal("setBots"), count: int.min(0).max(3) }).strict(),
   z.object({ type: z.literal("bet"), amountLamports: presetLamports }).strict(),
   z.object({
     type: z.literal("input"), seq: int.nonnegative(),
@@ -65,7 +66,7 @@ export const ClientMessage = z.discriminatedUnion("type", [
 
 export const ServerMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("welcome"), id: int, token: z.string().max(128) }).strict(),
-  z.object({ type: z.literal("lobby"), code: z.string().max(16), players: z.array(PlayerInfo).max(16), host: int }).strict(),
+  z.object({ type: z.literal("lobby"), code: z.string().max(16), players: z.array(PlayerInfo).max(16), host: int, bots: int.min(0).max(3) }).strict(),
   z.object({ type: z.literal("bets"), entries: z.array(BetEntry).max(16), poolLamports: lamportsStr }).strict(),
   z.object({ type: z.literal("start"), seed: int, cfg: z.record(num), players: z.array(PlayerInfo).max(16) }).strict(),
   z.object({

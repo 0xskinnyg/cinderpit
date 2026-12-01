@@ -6,7 +6,7 @@ import { Room, MAX_CATCHUP_TICKS, TICK_MS } from "../src/room.js";
 function run(seed: number): string {
   const r = new Room({ seed });
   r.join(1, "a"); r.join(2, "b");
-  r.start(1);
+  r.setBots(1, 3); r.start(1);
   const log: unknown[] = [];
   let t = 0;
   for (let i = 0; i < 300; i++) {
@@ -25,7 +25,7 @@ describe("Room", () => {
 
   it("sends the pillar config in start and builds the game with the same pillars", () => {
     const r = new Room({ seed: 5 });
-    r.join(1, "a"); r.start(1);
+    r.join(1, "a"); r.setBots(1, 3); r.start(1);
     const m = startMsg(r);
     expect(m.cfg.pillarCount).toBe(3);
     expect(m.cfg.pillarRadius).toBe(r.game!.cfg.pillarRadius);
@@ -36,7 +36,7 @@ describe("Room", () => {
 
   it("sends the ice config in start and builds the game with the same ice", () => {
     const r = new Room({ seed: 5 });
-    r.join(1, "a"); r.start(1);
+    r.join(1, "a"); r.setBots(1, 3); r.start(1);
     const m = startMsg(r);
     expect(m.cfg.iceCount).toBe(2);
     expect(m.cfg.iceRadius).toBe(r.game!.cfg.iceRadius);
@@ -47,7 +47,7 @@ describe("Room", () => {
 
   it("sends every terrain key in start, so a client can rebuild platforms from the seed", () => {
     const r = new Room({ seed: 5 });
-    r.join(1, "a"); r.start(1);
+    r.join(1, "a"); r.setBots(1, 3); r.start(1);
     const m = startMsg(r);
     for (const k of ["pillarCount", "pillarRadius", "iceCount", "iceRadius", "platformCount", "platformRadius"]) {
       expect(typeof m.cfg[k]).toBe("number");
@@ -61,21 +61,21 @@ describe("Room", () => {
 
   it("honours a platformCount option, including 0", () => {
     const r = new Room({ seed: 5, platformCount: 0, iceCount: 0 });
-    r.join(1, "a"); r.start(1);
+    r.join(1, "a"); r.setBots(1, 3); r.start(1);
     expect(startMsg(r).cfg.platformCount).toBe(0);
     expect(r.game!.terrain).toEqual([]);
   });
 
   it("honours an iceCount option, including 0", () => {
     const r = new Room({ seed: 5, iceCount: 0, platformCount: 0 });
-    r.join(1, "a"); r.start(1);
+    r.join(1, "a"); r.setBots(1, 3); r.start(1);
     expect(startMsg(r).cfg.iceCount).toBe(0);
     expect(r.game!.terrain).toEqual([]);
   });
 
   it("honours a pillarCount option, including 0", () => {
     const r = new Room({ seed: 5, pillarCount: 0 });
-    r.join(1, "a"); r.start(1);
+    r.join(1, "a"); r.setBots(1, 3); r.start(1);
     expect(startMsg(r).cfg.pillarCount).toBe(0);
     expect(r.game!.pillars).toEqual([]);
   });
@@ -86,7 +86,7 @@ describe("Room", () => {
 
   it("runs at 30 Hz", () => {
     const r = new Room({ seed: 1 });
-    r.join(1, "a"); r.start(1);
+    r.join(1, "a"); r.setBots(1, 3); r.start(1);
     r.advance(0);
     for (let i = 1; i <= 30; i++) r.advance(i * TICK_MS);
     expect(r.game!.tick).toBe(30);
@@ -94,7 +94,7 @@ describe("Room", () => {
 
   it("catches up at most 5 ticks after a stall", () => {
     const r = new Room({ seed: 1 });
-    r.join(1, "a"); r.start(1);
+    r.join(1, "a"); r.setBots(1, 3); r.start(1);
     r.advance(0);
     r.advance(10_000);
     expect(r.game!.tick).toBe(MAX_CATCHUP_TICKS);
@@ -123,7 +123,7 @@ describe("Room", () => {
   it("fills empty seats with bots and queues input for the next tick", () => {
     const r = new Room({ seed: 1, seats: 3 });
     r.join(1, "a");
-    r.start(1);
+    r.setBots(1, 3); r.start(1);
     expect(r.game!.warlocks.map((w) => w.bot)).toEqual([false, true, true]);
     r.advance(0);
     r.queueInput(1, 5, { move: { x: 3, y: 0 } });
@@ -137,7 +137,7 @@ describe("Room", () => {
     const r = new Room({ seed: 1, seats: 3 });
     r.join(8, "a");
     r.join(9, "b");
-    r.start(8);
+    r.setBots(8, 3); r.start(8);
     const out0 = r.advance(0);
     const startMsg = out0.get(8)!.find((m) => m.type === "start");
     // The seat is the lobby colour, not the session id: start carries warlock ids 0..2.
@@ -153,7 +153,7 @@ describe("Room", () => {
 
   it("drops the backlog after a stall: the next tick-length advance runs exactly one tick", () => {
     const r = new Room({ seed: 1 });
-    r.join(1, "a"); r.start(1);
+    r.join(1, "a"); r.setBots(1, 3); r.start(1);
     r.advance(0);
     r.advance(10_000);
     const before = r.game!.tick;
@@ -165,7 +165,7 @@ describe("Room", () => {
     const r = new Room({ seed: 1 });
     r.join(1, "a");
     r.queueInput(1, 3, { move: { x: 1, y: 1 } });
-    r.start(1);
+    r.setBots(1, 3); r.start(1);
     r.queueInput(99, 4, { move: { x: 1, y: 1 } });
     r.advance(0);
     const out = r.advance(TICK_MS + 1);
@@ -179,14 +179,14 @@ describe("Room", () => {
     expect(r.join(1, "a")).toBe(true);
     expect(r.join(1, "again")).toBe(false);
     expect(r.playerIds).toEqual([1]);
-    r.start(1);
+    r.setBots(1, 3); r.start(1);
     expect(r.join(2, "b")).toBe(false);
     expect(r.playerIds).toEqual([1]);
   });
 
   it("sends end exactly once when the match is won", () => {
     const r = new Room({ seed: 1 });
-    r.join(1, "a"); r.start(1);
+    r.join(1, "a"); r.setBots(1, 3); r.start(1);
     r.advance(0);
     r.game!.matchWinner = 0;
     const ends = (o: Map<number, ServerMessage[]>) => o.get(1)!.filter((m) => m.type === "end");
@@ -196,7 +196,7 @@ describe("Room", () => {
 
   it("emits messages that satisfy the protocol schema, including events", () => {
     const r = new Room({ seed: 3, seats: 3 });
-    r.join(1, "a"); r.start(1);
+    r.join(1, "a"); r.setBots(1, 3); r.start(1);
     let t = 0;
     let sawEvents = false;
     for (let i = 0; i < 600; i++) {
@@ -259,7 +259,7 @@ describe("Room betting lobby", () => {
     const r = new Room({ seed: 1 });
     r.join(1, "a"); r.join(2, "b");
     r.bet(1, "1000000000");
-    r.start(1); r.drain();
+    r.setBots(1, 3); r.start(1); r.drain();
     expect(r.bet(2, "500000000")).toBe(false);
     expect(errs(r, 2)).toEqual(["bets_locked"]);
     expect(r.pool).toBe(SOL);
@@ -300,7 +300,7 @@ describe("Room betting lobby", () => {
     const r = new Room({ seed: 1 });
     r.join(1, "a"); r.join(2, "b"); r.join(3, "c");
     r.bet(1, "100000000"); r.bet(2, "500000000"); r.bet(3, "10000000000");
-    r.start(1);
+    r.setBots(1, 3); r.start(1);
     const s = r.settle([2]);
     expect(s.ok).toBe(true);
     if (!s.ok) return;
@@ -348,7 +348,7 @@ describe("Room betting lobby", () => {
       return m;
     };
     const colors = new Map(betsFor(3).entries.map((e) => [e.playerId, e.color]));
-    r.start(2);
+    r.setBots(2, 3); r.start(2);
     const start = r.drain().get(3)!.find((m) => m.type === "start");
     if (!start || start.type !== "start") throw new Error("no start");
     expect(start.players.length).toBe(4);
@@ -366,7 +366,7 @@ describe("Room betting lobby", () => {
   describe("disconnects", () => {
     const started = (grace?: number) => {
       const r = new Room({ seed: 3, ...(grace !== undefined ? { reconnectGraceMs: grace } : {}) });
-      r.join(1, "a"); r.join(2, "b"); r.start(1);
+      r.join(1, "a"); r.join(2, "b"); r.setBots(1, 3); r.start(1);
       r.advance(0);
       return r;
     };
@@ -458,7 +458,7 @@ describe("Room betting lobby", () => {
     function fighting(): Room {
       const r = new Room({ seed: 1, seats: 2 });
       r.join(1, "a"); r.join(2, "b");
-      r.start(1);
+      r.setBots(1, 3); r.start(1);
       let t = 0;
       r.advance(t);
       while (r.game!.phase !== "fight") r.advance((t += TICK_MS));
@@ -523,5 +523,74 @@ describe("Room betting lobby", () => {
       r.queueInput(1, 2, { cast: { spell: "scourge", x: 0, y: 0 } });
       expect(scourgeCasts(tickOnce(r))).toBe(0);
     });
+  });
+});
+
+describe("Room bots", () => {
+  const lobbyBots = (r: Room, id: number): number | undefined =>
+    (r.drain().get(id) ?? []).filter((m) => m.type === "lobby").map((m) => (m as { bots: number }).bots).at(-1);
+  const botsIn = (r: Room): number => r.game!.warlocks.filter((w) => w.name.startsWith("Bot")).length;
+
+  it("defaults to no bots and refuses a solo start", () => {
+    const r = new Room({ seed: 1 });
+    r.join(1, "a"); r.drain();
+    expect(r.bots).toBe(0);
+    expect(r.start(1)).toBe(false);
+    expect(r.started).toBe(false);
+    expect(r.drain().get(1)).toContainEqual(expect.objectContaining({ type: "error", code: "too_few_players" }));
+  });
+
+  it("starts with exactly N bots", () => {
+    for (const n of [1, 2, 3]) {
+      const r = new Room({ seed: 1 });
+      r.join(1, "a");
+      expect(r.setBots(1, n)).toBe(true);
+      expect(lobbyBots(r, 1)).toBe(n);
+      expect(r.start(1)).toBe(true);
+      expect(r.game!.warlocks).toHaveLength(1 + n);
+      expect(botsIn(r)).toBe(n);
+    }
+  });
+
+  it("two humans and no bots can start a 2-seat match", () => {
+    const r = new Room({ seed: 1 });
+    r.join(1, "a"); r.join(2, "b");
+    expect(r.start(1)).toBe(true);
+    expect(r.game!.warlocks).toHaveLength(2);
+    expect(botsIn(r)).toBe(0);
+  });
+
+  it("rejects setBots from a non-host and after start", () => {
+    const r = new Room({ seed: 1 });
+    r.join(1, "a"); r.join(2, "b"); r.drain();
+    expect(r.setBots(2, 1)).toBe(false);
+    expect(r.bots).toBe(0);
+    expect(r.drain().get(2)).toContainEqual(expect.objectContaining({ type: "error", code: "not_host" }));
+    r.setBots(1, 1);
+    r.start(1);
+    r.drain();
+    expect(r.setBots(1, 2)).toBe(false);
+    expect(r.bots).toBe(1);
+    expect(r.drain().get(1)).toContainEqual(expect.objectContaining({ type: "error", code: "already_started" }));
+  });
+
+  it("clamps the count to the free seats and to zero", () => {
+    const r = new Room({ seed: 1 });
+    r.join(1, "a"); r.join(2, "b");
+    r.setBots(1, 3);
+    expect(r.bots).toBe(2);
+    r.setBots(1, -5);
+    expect(r.bots).toBe(0);
+  });
+
+  it("trims bots when a human joins a full room", () => {
+    const r = new Room({ seed: 1 });
+    r.join(1, "a");
+    r.setBots(1, 3);
+    r.join(2, "b");
+    expect(r.bots).toBe(2);
+    expect(lobbyBots(r, 1)).toBe(2);
+    r.join(3, "c"); r.join(4, "d");
+    expect(r.bots).toBe(0);
   });
 });

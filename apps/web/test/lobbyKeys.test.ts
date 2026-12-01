@@ -5,6 +5,15 @@ import { PRESETS } from "../src/lobbyModel";
 const host = { isHost: true, hasSelection: false };
 const guest = { isHost: false, hasSelection: false };
 
+describe("lobbyKey bots", () => {
+  it("+ and - are host only", () => {
+    expect(lobbyKey("+", host)).toEqual({ type: "bots", delta: 1 });
+    expect(lobbyKey("-", host)).toEqual({ type: "bots", delta: -1 });
+    expect(lobbyKey("+", guest)).toBeNull();
+    expect(lobbyKey("-", guest)).toBeNull();
+  });
+});
+
 describe("lobbyKey", () => {
   it("A and D change skin", () => {
     expect(lobbyKey("a", guest)).toEqual({ type: "skin", dir: -1 });
