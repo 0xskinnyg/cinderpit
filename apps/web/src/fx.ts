@@ -1,6 +1,7 @@
 import type { Game, GameEvent } from "@cinderpit/sim";
+import { WARLOCK_PALETTE } from "@cinderpit/render";
 
-export const PALETTE = ["#ff5a50", "#5aa8ff", "#66ff7a", "#ffd24a", "#ff66ff", "#4af0e0", "#ffa040", "#c4c4ff"];
+export const PALETTE: readonly string[] = WARLOCK_PALETTE;
 
 export interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; ch: string; col: string }
 export interface Flash { x: number; y: number; r: number; life: number; max: number; col: string }
