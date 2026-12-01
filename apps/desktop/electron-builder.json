@@ -1,0 +1,11 @@
+{
+  "appId": "gg.cinderpit.app",
+  "productName": "Cinderpit",
+  "directories": { "output": "release" },
+  "files": ["dist/**", "package.json", "node_modules/steamworks.js/**"],
+  "extraResources": [{ "from": "../web/dist", "to": "web/dist" }],
+  "asarUnpack": ["node_modules/steamworks.js/**"],
+  "mac": { "target": ["dmg"] },
+  "win": { "target": ["nsis"] },
+  "linux": { "target": ["AppImage"] }
+}
