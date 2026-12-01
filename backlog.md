@@ -200,3 +200,4 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
 - [ ] CIN-40 Add multiplayer PvP with the pre-game lobby (check ASK3)
 - [ ] CIN-44 Get Started To start counting visitors and page views, follow these steps. Next.js 1 Install our package Start by installing @vercel/analytics in your existing project. npm yarn pnpm npm i @vercel/analytics 2 Add the React component Import and use t
 - [ ] CIN-45 Fix index-CVo6xNsU.js:1 WebSocket connection to 'wss://cinderpit.vercel.app/' failed:
+  Roboto: first piece merged. Still to do: The owner must set VITESERVERURL and ALLOWEDORIGINS in Vercel and Fly, deploy the server and redeploy the web client. This change only turns the opaque failure into a clear message.
