@@ -22,6 +22,7 @@ import { webSocketFactory } from "./net.js";
 import { buildResult } from "./resultModel.js";
 import { OnlineMatch, matchOverlay } from "./onlineMatch.js";
 import { injectAnalytics } from "./analytics.js";
+import { soloConfig } from "./soloConfig.js";
 import { drawScanlines } from "./scanlines.js";
 import { COLS, ROWS, Scene, makeView, toCellX, toCellY, type View } from "./scene.js";
 
@@ -87,7 +88,7 @@ function newGame(human: boolean): void {
   const specs = Array.from({ length: players }, (_, i) => human
     ? { name: i === 0 ? NAMES[0]! : BOT_NAMES[(i - 1) % BOT_NAMES.length]!, bot: i !== 0 }
     : { name: BOT_NAMES[i % BOT_NAMES.length]!, bot: true });
-  game = createGame(specs, { seed, pillarCount: 3, iceCount: 2 });
+  game = createGame(specs, soloConfig(seed));
   brains = game.warlocks.map((w) => createBrain(seed, w.id, level));
   me = human ? 0 : -1;
   pendingMove = null; pendingCast = null; demoWait = 0;
