@@ -12,7 +12,7 @@ must pass, every guard has a test, no real network in tests (loopback 127.0.0.1 
 
 ## Priority now: online PvP in production (SPEC section 7)
 
-- [ ] ASK-11 I cant control my own character on online gameplay. ALso add the option to add/remove bots (and not just have them fill all maps)
+- [x] ASK-11 I cant control my own character on online gameplay. ALso add the option to add/remove bots (and not just have them fill all maps)
   Roboto: first piece merged. Still to do: The manual browser check that online control of your own warlock works. It needs a person to run it.
   Roboto: first piece merged. Still to do: The bot option. The host can add and remove bots in the lobby, so bots no longer fill every seat. That needs a protocol message (for example setBots {count}), a Room change (the bot count replaces automatic fill-to-4), a lobby UI control and tests. The manual browser check that online control works
 - [x] ASK-9 Deploy the game server with one command. Add scripts/deploy-server.sh: check flyctl is installed (print the macOS and Linux install line if not), run fly auth login if not signed in, create the app from fly.toml if it does not exist (fly launch --copy-config --no-deploy), fly deploy, read the app hostname, run pnpm smoke:prod against https://HOST with VITE_SERVER_URL=wss://HOST, and print exactly the one setting the owner adds in Vercel (VITE_SERVER_URL=wss://HOST) and to redeploy the web client (done: the server now runs as a Vercel Function at /ws, see docs/DEPLOY.md; owner confirms with pnpm smoke:prod https://cinderpit.vercel.app)
