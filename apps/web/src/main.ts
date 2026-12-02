@@ -11,7 +11,7 @@ import { Fx, PALETTE } from "./fx.js";
 import { drawBanner, drawBoard, drawMenu, drawOnline, drawResult, drawSettings, drawSpells, drawTop, type OnlineView, type Screen } from "./hud.js";
 import { OnlineSession } from "./onlineConnect.js";
 import { menuKey, openMenu, type OnlineMenu } from "./onlineMenu.js";
-import { announceRoom } from "./steamLobby.js";
+import { announceRoom, lobbyIdFromSearch, resolveSteamJoin } from "./steamLobby.js";
 import { showReconnectBanner, type FlowState } from "./onlineFlow.js";
 import { loadName, saveName } from "./playerName.js";
 import { LobbyScreen } from "./lobbyScreen.js";
@@ -155,6 +155,16 @@ function openOnline(): void {
   lobby = null; countdownStartedAt = null;
   session = r.ok ? new OnlineSession(webSocketFactory(r.url), NET_TIMERS, () => onlineMenu.name, () => {}, onServerMessage) : null;
   mode = "online";
+  joinSteamLobbyOnce();
+}
+/** A Steam invite puts `?lobby=<id>` in the URL. The first time online opens, resolve it to a room code and join. */
+let steamLobbyId = lobbyIdFromSearch(location.search);
+function joinSteamLobbyOnce(): void {
+  if (steamLobbyId === undefined || !session) return;
+  const j = resolveSteamJoin(window.cinderpit?.steam, steamLobbyId);
+  steamLobbyId = undefined;
+  if (j.ok) session.dispatch({ type: "join", code: j.code });
+  else onlineMenu = { ...onlineMenu, error: j.error };
 }
 function leaveOnline(): void { announcePending = false; session?.dispatch({ type: "action", action: "leave" }); session = null; lobby = null; countdownStartedAt = null; dropMatch(); mode = "menu"; }
 

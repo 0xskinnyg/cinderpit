@@ -151,6 +151,8 @@ export function drawOnline(s: Screen, v: OnlineView): void {
 
 const ERRORS: Record<string, string> = {
   bad_code: "That is not a valid room code.",
+  steam_unavailable: "Steam is not available.",
+  unknown_lobby: "That Steam lobby could not be joined.",
   bad_server_url: "The server address is not valid.",
   no_server_configured: "ONLINE SERVER NOT CONFIGURED",
 };

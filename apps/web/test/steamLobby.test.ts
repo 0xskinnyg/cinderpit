@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { announceRoom, resolveSteamJoin } from "../src/steamLobby.js";
+import { announceRoom, lobbyIdFromSearch, resolveSteamJoin } from "../src/steamLobby.js";
 
 describe("announceRoom", () => {
   it("does nothing without Steam", () => {
@@ -27,5 +27,18 @@ describe("resolveSteamJoin", () => {
   });
   it("resolves the room code", () => {
     expect(resolveSteamJoin({ available: true, joinLobby: () => "ABCDE" }, "5")).toEqual({ ok: true, code: "ABCDE" });
+  });
+});
+
+describe("lobbyIdFromSearch", () => {
+  it("reads a numeric lobby id", () => {
+    expect(lobbyIdFromSearch("?lobby=109775241")).toBe("109775241");
+  });
+  it("rejects missing, empty, non-numeric and overlong ids", () => {
+    expect(lobbyIdFromSearch("")).toBeUndefined();
+    expect(lobbyIdFromSearch("?lobby=")).toBeUndefined();
+    expect(lobbyIdFromSearch("?lobby=abc")).toBeUndefined();
+    expect(lobbyIdFromSearch("?lobby=1&x=2")).toBe("1");
+    expect(lobbyIdFromSearch(`?lobby=${"1".repeat(21)}`)).toBeUndefined();
   });
 });
