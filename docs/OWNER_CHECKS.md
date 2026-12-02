@@ -74,3 +74,39 @@ Closes: CIN-55 (manual browser check only).
 3. Press `Enter` on the result screen. Look for: the online entry menu (Create Room / Quickplay).
 4. Press `ESC` on the online entry menu. Look for: the main menu.
 5. From the main menu, press `O` to open Play Online again. Look for: the online entry menu.
+
+### 8. Three maps and the muted palette
+
+Closes: CIN-56 (browser check only).
+
+The maps are `MAPS` in `packages/sim/src/game.ts`. The game does not show a map name, so tell them apart by terrain count:
+
+| Map | Pillars | Ice | Platforms |
+| --- | --- | --- | --- |
+| Cinderpit | 3 | 2 | 2 |
+| Frostfield | 2 | 4 | 1 |
+| Ruins | 6 | 0 | 3 |
+
+How a map is picked (read from the code, no menu control exists):
+
+- Single player: there is no map picker. `newGame` in `apps/web/src/main.ts` makes a random seed and `soloConfig` (`apps/web/src/soloConfig.ts`) uses `mapForSeed(seed)`, which is `seed % 3`. Each new game picks a map at random. Press `Enter` to start, `Esc` to go back to the menu, `Enter` again for a new game, and repeat until you have seen all three. The menu's background demo (keys `2` to `6`) also picks a map this way.
+- Online: known gap. `Hub` makes every room with `new Room({ seed, code })` (`apps/server/src/hub.ts`) and no `map`, so `Room` falls back to map 0. Online is always Cinderpit. Frostfield and Ruins cannot be picked online yet. Only check Cinderpit online.
+
+Steps:
+
+1. Do Setup A. Press `Enter` to play single player. Restart with `Esc`, then `Enter`, until you have seen Cinderpit, Frostfield and Ruins. Count the pillars, ice and platforms to tell which is which.
+2. On each map, look for: your own warlock is clearly visible against the terrain and the background, and the colours cause no eye strain over a minute of play. Missiles, lava and other warlocks are still easy to tell apart.
+3. Press `S` on the menu to open settings. Move to the THEME row and change it with `Left` and `Right`. Look for: the muted palette reads well on each theme, and your warlock stays clearly visible on every map.
+4. Play an online match (Play Online, Create Room, start). Look for: the map is Cinderpit (3 pillars, 2 ice, 2 platforms), and your own warlock is clearly visible there too.
+
+### 9. Pixel font in the menu, HUD and lobby
+
+Closes: CIN-57.
+
+The font is Press Start 2P (`apps/web/src/font.ts`). If it fails to load, the canvas falls back to a monospace font, so the check is that you see the pixel glyphs.
+
+1. Do Setup A. Look at the main menu. Look for: the pixel font is used, the title and the `[ ENTER ]`, `[ O ]` and `[ S ]` lines are fully inside the screen, and no line is clipped or overflows.
+2. Press `S` for settings. Look for: every row, including the long key-hint line at the bottom, fits on screen. Press `Esc` to go back.
+3. Press `Enter` and play single player. Look for: the HUD (health, cooldowns, gold, round text) uses the pixel font and nothing is cut off or overlaps. Play to the end of a round and look at the round-end and result lines.
+4. Press `O` for Play Online, then Create Room. Look for: the lobby (room code, seats, bot count, names) uses the pixel font with no overflow or clipped text. Join from a second tab and check the roster with two names.
+5. Resize the window smaller and larger. Look for: the text re-fits the grid and stays inside the screen.
