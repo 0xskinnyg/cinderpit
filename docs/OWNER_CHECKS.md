@@ -55,3 +55,22 @@ Closes: ASK-7 (production run). It does not close the browser checks above.
 1. Set `VITE_SERVER_URL` to the same `ws://` or `wss://` value as in Vercel.
 2. Run `pnpm smoke:prod https://cinderpit.vercel.app`. It first prints a `site ... server ...` line. Use it to confirm which server URL was tested.
 3. Look for: `PASS healthz`, `PASS websocket`, `PASS snapshot`, then `SMOKE PASS`. A failure prints `FAIL <step>: <reason>` and then `SMOKE FAIL`. The script stops at the first failing step.
+
+### 6. Scourge ultimate on `F`
+
+Closes: G4 (manual browser check only).
+
+1. Do Setup A. Open the site in two tabs, then play online: tab 1 Play Online, then Create Room, tab 2 joins with the code, and the host starts the match.
+2. When the shop opens between rounds, buy Scourge. It is the fourth item, so press `4`. It costs 25 gold, so you need enough gold first.
+3. In the next round, press `F` to cast it.
+4. Look for: the shop shows Scourge as owned, and the HUD gold line lists SCOURGE. `F` casts a blast centred on your warlock that damages nearby warlocks and never hurts you. The cast makes a sound. The spell then recharges (60 s cooldown).
+
+### 7. VICTORY or DEFEAT screen and leaving it
+
+Closes: CIN-55 (manual browser check only).
+
+1. Do Setup A. Play an online match to the end, as in check 2.
+2. Look for: the result screen shows `VICTORY` if you won, or `DEFEAT` if you lost. A spectator sees `<name> WINS` instead.
+3. Press `Enter` on the result screen. Look for: the online entry menu (Create Room / Quickplay).
+4. Press `ESC` on the online entry menu. Look for: the main menu.
+5. From the main menu, press `O` to open Play Online again. Look for: the online entry menu.
