@@ -26,3 +26,8 @@ export function contrastRatio(a: string, b: string): number {
   const la = luminance(a), lb = luminance(b);
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
+
+/** Sprite tint for a warlock: the local player is bright white, everyone else keeps their (muted) seat color. An unknown local id highlights nobody. */
+export function warlockTint(seatColor: string, id: number, meId: number | null | undefined): string {
+  return meId != null && id === meId ? PLAYER_COLOR : seatColor;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PLAYER_COLOR, THEMES, WARLOCK_PALETTE, contrastRatio, luminance, saturation } from "../src/index.js";
+import { PLAYER_COLOR, THEMES, warlockTint, WARLOCK_PALETTE, contrastRatio, luminance, saturation } from "../src/index.js";
 
 describe("calm palette", () => {
   it("computes saturation and contrast", () => {
@@ -28,5 +28,16 @@ describe("calm palette", () => {
       expect(saturation(c)).toBeLessThanOrEqual(0.45);
       expect(contrastRatio(c, THEMES.ember.background)).toBeGreaterThanOrEqual(5);
     }
+  });
+});
+
+describe("warlockTint", () => {
+  it("gives the local player the bright color and leaves others alone", () => {
+    expect(warlockTint("#d98880", 2, 2)).toBe(PLAYER_COLOR);
+    expect(warlockTint("#d98880", 3, 2)).toBe("#d98880");
+  });
+  it("highlights nobody for an unknown local id", () => {
+    expect(warlockTint("#d98880", 0, null)).toBe("#d98880");
+    expect(warlockTint("#d98880", 0, undefined)).toBe("#d98880");
   });
 });
