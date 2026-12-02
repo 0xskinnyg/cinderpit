@@ -8,6 +8,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "pnpm build && electron .",
+    "dist": "pnpm package",
     "package": "pnpm build && electron-builder --config electron-builder.json"
   },
   "devDependencies": {
