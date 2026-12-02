@@ -110,6 +110,16 @@ describe("protocol codec", () => {
     expect(encode({ type: "ping", t: -Infinity }).ok).toBe(false);
   });
 
+  it("rejects non-finite terrain numbers in the start cfg", () => {
+    const players = [{ id: 1, name: "a", color: 0 }];
+    for (const k of ["pillarRadius", "iceCount", "iceRadius", "platformCount", "platformRadius"]) {
+      expect(decode(`{"type":"start","seed":1,"cfg":{"${k}":NaN},"players":[]}`).ok).toBe(false);
+      expect(encode({ type: "start", seed: 1, cfg: { [k]: Infinity }, players }).ok).toBe(false);
+      expect(encode({ type: "start", seed: 1, cfg: { [k]: -Infinity }, players }).ok).toBe(false);
+      expect(encode({ type: "start", seed: 1, cfg: { [k]: 2 }, players }).ok).toBe(true);
+    }
+  });
+
   it("rejects oversize input by bytes, not characters", () => {
     const big = JSON.stringify({ type: "ping", t: 1, pad: "x".repeat(MAX_MESSAGE_BYTES) });
     const r = decode(big);
