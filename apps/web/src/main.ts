@@ -27,11 +27,13 @@ import { injectAnalytics } from "./analytics.js";
 import { soloConfig } from "./soloConfig.js";
 import { createMatchReporter } from "./matchReport.js";
 import { drawScanlines } from "./scanlines.js";
+import "./style.css";
+import { UI_FONT, CELL_ASPECT, fitFontSize, loadUiFont } from "./font.js";
 import { COLS, ROWS, Scene, makeView, toCellX, toCellY, type View } from "./scene.js";
 
 const NAMES = ["YOU", "IGNIS", "VOLT", "MORTIS", "NYX", "KAEL"];
 const BOT_NAMES = ["IGNIS", "VOLT", "MORTIS", "NYX", "KAEL", "ZEPH"];
-const FONT = '"DejaVu Sans Mono", "SF Mono", Menlo, Consolas, monospace';
+const FONT = UI_FONT;
 
 const canvas = document.getElementById("screen") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
@@ -40,10 +42,12 @@ const fx = new Fx();
 
 let fs = 12, cw = 8, chh = 14, W = 0, H = 0, view: View = makeView(8, 14);
 function layout(): void {
-  fs = Math.max(6, Math.floor(Math.min(innerWidth / (COLS * 0.602), innerHeight / (ROWS * 1.2))));
+  ctx.font = `100px ${FONT}`;
+  const ratio = ctx.measureText("M").width / 100;
+  fs = fitFontSize(innerWidth, innerHeight, COLS, ROWS, ratio);
   ctx.font = `${fs}px ${FONT}`;
   cw = ctx.measureText("M").width;
-  chh = Math.round(fs * 1.2);
+  chh = Math.round(cw * CELL_ASPECT);
   W = cw * COLS; H = chh * ROWS;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
@@ -328,7 +332,8 @@ const screen: Screen = {
   plate(col, row, w, h, alpha) { ctx.fillStyle = `rgba(6,3,2,${alpha})`; ctx.fillRect(col * cw, row * chh, w * cw, h * chh); },
   big(text, row, scale, color) {
     ctx.save();
-    ctx.font = `bold ${chh * scale}px ${FONT}`;
+    // scaled so the text keeps its old width whatever the glyph advance is
+    ctx.font = `${chh * scale * 0.602 * fs / cw}px ${FONT}`;
     ctx.shadowColor = color; ctx.shadowBlur = chh * 1.5;
     ctx.fillStyle = color; ctx.fillText(text, W / 2, (row + 0.5) * chh);
     ctx.restore();
@@ -514,7 +519,7 @@ function loop(now: number): void {
 }
 
 injectAnalytics(document, window as unknown as { va?: unknown }, location);
-layout();
 newGame(false);
 (window as unknown as { __cp: unknown }).__cp = { get game() { return game; }, get mode() { return mode; } };
-requestAnimationFrame(loop);
+// Wait for the pixel font so the grid is measured with its real glyph width.
+void loadUiFont(document.fonts).then(() => { layout(); requestAnimationFrame(loop); });
