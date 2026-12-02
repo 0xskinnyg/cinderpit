@@ -8,14 +8,14 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "pnpm build && electron .",
-    "dist": "pnpm build && electron-builder --config electron-builder.json"
+    "package": "pnpm build && electron-builder --config electron-builder.json"
   },
   "devDependencies": {
-    "electron": "^33.2.0",
-    "electron-builder": "^25.1.8",
+    "electron": "33.4.11",
+    "electron-builder": "25.1.8",
     "vite": "7.1.12"
   },
   "dependencies": {
-    "steamworks.js": "^0.4.0"
+    "steamworks.js": "0.4.0"
   }
 }

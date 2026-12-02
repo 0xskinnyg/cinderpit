@@ -46,14 +46,14 @@ importers:
   apps/desktop:
     dependencies:
       steamworks.js:
-        specifier: ^0.4.0
+        specifier: 0.4.0
         version: 0.4.0
     devDependencies:
       electron:
-        specifier: ^33.2.0
+        specifier: 33.4.11
         version: 33.4.11
       electron-builder:
-        specifier: ^25.1.8
+        specifier: 25.1.8
         version: 25.1.8(electron-builder-squirrel-windows@25.1.8)
       vite:
         specifier: 7.1.12
