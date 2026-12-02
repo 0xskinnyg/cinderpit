@@ -1,5 +1,6 @@
 import { AchievementTracker } from "./achievementTracker.js";
 import { startShell, registerSteamIpc, type ElectronLike, type IpcMainLike, type ShellPaths, type WindowLike } from "./main.js";
+import { registerLobbyIpc } from "./lobbyIpc.js";
 import { RealSteam, type SteamworksModule } from "./steamworks.js";
 
 /** Renderer-side question to the main process: did Steam initialise? Answered with `event.returnValue`. */
@@ -33,6 +34,7 @@ export async function bootstrap(deps: EntryDeps): Promise<EntryResult> {
   const steamAvailable = steamError === undefined;
   if (steamAvailable) {
     registerSteamIpc(deps.ipcMain, new AchievementTracker(steam, { wins: 0, matches: 0, kills: 0 }));
+    registerLobbyIpc(deps.ipcMain, steam);
   }
   deps.ipcMain.on(STEAM_AVAILABLE_CHANNEL, (event) => {
     (event as { returnValue?: unknown }).returnValue = steamAvailable;
