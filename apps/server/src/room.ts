@@ -1,4 +1,4 @@
-import { botInput, createBrain, createGame, hasItem, shopBuy, setMode, shopSeconds, snapshot, step, SPELLS } from "@cinderpit/sim";
+import { botInput, createBrain, createGame, mapConfig, hasItem, shopBuy, setMode, shopSeconds, snapshot, step, SPELLS } from "@cinderpit/sim";
 import type { Brain, Game, Input, MatchRecord, PlayerSpec, Snapshot, SpellId, SpellMode } from "@cinderpit/sim";
 import { BET_PRESET_LAMPORTS } from "@cinderpit/protocol";
 import type { ServerMessage } from "@cinderpit/protocol";
@@ -24,6 +24,8 @@ export interface RoomOptions {
   code?: string;
   /** How long a dropped player keeps the seat, in ms. After that the seat is permanently a bot. Default 30000. */
   reconnectGraceMs?: number;
+  /** Map id (see MAPS in the sim). Default 0. Explicit counts below override the map. */
+  map?: number;
   /** Pillars per round. Sent to clients in `start` so both sims match. Default ONLINE_PILLAR_COUNT. */
   pillarCount?: number;
   /** Ice patches per round. Sent to clients in `start`. Default ONLINE_ICE_COUNT. */
@@ -47,6 +49,7 @@ export class Room {
   readonly seats: number;
   readonly code: string;
   readonly reconnectGraceMs: number;
+  readonly map: number;
   readonly pillarCount: number;
   readonly iceCount: number;
   readonly platformCount: number;
@@ -69,9 +72,11 @@ export class Room {
     this.seats = opts.seats ?? 4;
     this.code = opts.code ?? "ROOM";
     this.reconnectGraceMs = opts.reconnectGraceMs ?? DEFAULT_RECONNECT_GRACE_MS;
-    this.pillarCount = opts.pillarCount ?? ONLINE_PILLAR_COUNT;
-    this.iceCount = opts.iceCount ?? ONLINE_ICE_COUNT;
-    this.platformCount = opts.platformCount ?? ONLINE_PLATFORM_COUNT;
+    const m = mapConfig(opts.map ?? 0);
+    this.map = m.map!;
+    this.pillarCount = opts.pillarCount ?? m.pillarCount ?? ONLINE_PILLAR_COUNT;
+    this.iceCount = opts.iceCount ?? m.iceCount ?? ONLINE_ICE_COUNT;
+    this.platformCount = opts.platformCount ?? m.platformCount ?? ONLINE_PLATFORM_COUNT;
   }
 
   /** The finished match record, or null while the match is not over. */
@@ -242,9 +247,9 @@ export class Room {
     for (const m of this.members) seatOf[m.color] = m;
     let botNo = 0;
     const specs: PlayerSpec[] = seatOf.map((m) => (m ? { name: m.name } : { name: `Bot ${++botNo}`, bot: true }));
-    const g = createGame(specs, { seed: this.seed, pillarCount: this.pillarCount, iceCount: this.iceCount, platformCount: this.platformCount });
+    const g = createGame(specs, { ...mapConfig(this.map), seed: this.seed, pillarCount: this.pillarCount, iceCount: this.iceCount, platformCount: this.platformCount });
     this.game = g;
-    this.recorder = new MatchRecorder(this.seed, specs, { pillarCount: this.pillarCount, iceCount: this.iceCount, platformCount: this.platformCount });
+    this.recorder = new MatchRecorder(this.seed, specs, { ...mapConfig(this.map), pillarCount: this.pillarCount, iceCount: this.iceCount, platformCount: this.platformCount });
     for (const m of this.members) m.warlock = m.color;
     seatOf.forEach((m, i) => { if (!m) this.brains.set(i, createBrain(this.seed, i)); });
     const players: PlayerInfo[] = g.warlocks.map((w) => {
