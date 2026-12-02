@@ -99,3 +99,52 @@ export async function prepareLocalnet(o: PrepareOptions): Promise<Background> {
   }
   return validator;
 }
+
+export type StepResult = { ok: true; message: string } | { ok: false; message: string };
+
+export interface MatchStepDeps {
+  /** Starts the loopback server (127.0.0.1). */
+  startServer(): Promise<Background>;
+  /**
+   * Plays a 2-player wagered match with bot clients and returns the winner's address. It must call `onJoined`
+   * once, after every stake is paid in and before the match is settled.
+   */
+  playMatch(onJoined: () => Promise<void>): Promise<{ winner: string }>;
+  /** Lamport balance of an address, or null when the account is missing. */
+  getBalance(address: string): Promise<bigint | null>;
+  stake: bigint;
+  players: string[];
+  feeBps: bigint;
+}
+
+/** Runs the match step and compares the winner's balance rise with the expected payout. Never throws. */
+export async function runMatchStep(d: MatchStepDeps): Promise<StepResult> {
+  const expected = expectedWinnerDelta(d.stake, d.players.length, d.feeBps);
+  if (!expected.ok) return { ok: false, message: `bad match parameters: ${expected.reason}` };
+  let server: Background | undefined;
+  try {
+    server = await d.startServer();
+    const before = new Map<string, bigint>();
+    let joinError: string | undefined;
+    const { winner } = await d.playMatch(async () => {
+      for (const p of d.players) {
+        const b = await d.getBalance(p);
+        if (b === null) joinError = `balance missing for ${p} after join`;
+        else before.set(p, b);
+      }
+    });
+    if (joinError) return { ok: false, message: joinError };
+    if (!d.players.includes(winner)) return { ok: false, message: `winner ${winner} is not a player` };
+    const start = before.get(winner);
+    if (start === undefined) return { ok: false, message: "match ended without a join snapshot" };
+    const after = await d.getBalance(winner);
+    if (after === null) return { ok: false, message: `balance missing for winner ${winner} after settle` };
+    const c = checkPayout(start, after, expected.delta);
+    if (!c.ok) return { ok: false, message: c.reason };
+    return { ok: true, message: `winner ${winner} balance rose by ${c.delta}` };
+  } catch (e) {
+    return { ok: false, message: `match step failed: ${e instanceof Error ? e.message : String(e)}` };
+  } finally {
+    await server?.stop().catch(() => {});
+  }
+}

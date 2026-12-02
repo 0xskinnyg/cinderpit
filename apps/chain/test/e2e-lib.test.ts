@@ -4,6 +4,8 @@ import {
   expectedWinnerDelta,
   prepareLocalnet,
   requireLocalnet,
+  runMatchStep,
+  type MatchStepDeps,
   type Runner,
   type RunResult,
 } from "../scripts/e2e-lib.js";
@@ -87,5 +89,66 @@ describe("prepareLocalnet", () => {
     const f = fakeRunner((_c, a) => a[0] === "airdrop");
     await expect(prepareLocalnet({ ...base, runner: f.runner })).rejects.toThrow("airdrop");
     expect(f.stopped()).toBe(1);
+  });
+});
+
+function matchDeps(balances: Record<string, bigint | null>[], over: Partial<MatchStepDeps> = {}) {
+  // balances[0] is read at join, balances[1] after settle.
+  let phase = 0;
+  const log: string[] = [];
+  const deps: MatchStepDeps = {
+    async startServer() {
+      log.push("start");
+      return { stop: async () => void log.push("stop") };
+    },
+    async playMatch(onJoined) {
+      await onJoined();
+      phase = 1;
+      return { winner: "A" };
+    },
+    async getBalance(a) {
+      return balances[phase]![a] ?? null;
+    },
+    stake: 1_000_000n,
+    players: ["A", "B"],
+    feeBps: 250n,
+    ...over,
+  };
+  return { deps, log };
+}
+
+describe("runMatchStep", () => {
+  it("passes when the winner rises by pot minus fee", async () => {
+    const { deps, log } = matchDeps([{ A: 100n, B: 100n }, { A: 1_950_100n, B: 100n }]);
+    const r = await runMatchStep(deps);
+    expect(r.ok).toBe(true);
+    expect(log).toEqual(["start", "stop"]);
+  });
+  it("fails on a wrong winner delta and names it", async () => {
+    const { deps } = matchDeps([{ A: 100n, B: 100n }, { A: 2_000_100n, B: 100n }]);
+    const r = await runMatchStep(deps);
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain("expected 1950000");
+  });
+  it("fails when a balance is missing after settle", async () => {
+    const { deps, log } = matchDeps([{ A: 100n, B: 100n }, { B: 100n }]);
+    const r = await runMatchStep(deps);
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain("missing");
+    expect(log).toContain("stop");
+  });
+  it("fails when a balance is missing at join", async () => {
+    const { deps } = matchDeps([{ A: 100n }, { A: 1_950_100n }]);
+    expect((await runMatchStep(deps)).ok).toBe(false);
+  });
+  it("fails on bad parameters, a stranger winner, and a thrown error", async () => {
+    const b = [{ A: 1n, B: 1n }, { A: 1n, B: 1n }];
+    expect((await runMatchStep(matchDeps(b, { players: [] }).deps)).ok).toBe(false);
+    expect((await runMatchStep(matchDeps(b, { playMatch: async (j) => (await j(), { winner: "Z" }) }).deps)).ok).toBe(false);
+    const t = matchDeps(b, { playMatch: async () => { throw new Error("boom"); } });
+    const r = await runMatchStep(t.deps);
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain("boom");
+    expect(t.log).toContain("stop");
   });
 });
