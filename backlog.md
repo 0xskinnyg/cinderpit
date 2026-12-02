@@ -211,6 +211,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   Roboto: first piece merged. Still to do: A manual browser check of all four themes, which needs a person.
   Roboto: first piece merged. Still to do: Wiring the theme into the scene (step 6), the CRT scanline effect, and a manual browser check of all four themes (needs a person).
 - [ ] G8 Electron shell with steamworks.js (lobbies, achievements)
+  Roboto: first piece merged. Still to do: The manual check inside Steam that lobbies and achievements work, which a person must do. Any packaging gap found in step 1 that doesn't fit one small change also stays open.
   Roboto: first piece merged. Still to do: Wiring achievements into the game flow. Packaging and the electron and steamworks.js dependency install. The process entry that builds the real ipcMain and RealSteam. The manual check inside Steam that lobbies and achievements work, which a person has to do.
   Roboto: first piece merged. Still to do: Wiring achievements into the game flow, packaging and the electron and steamworks.js dependency install, and the manual check inside Steam that lobbies and achievements work (a person has to do it).
   Roboto: first piece merged. Still to do: Wiring Steam lobbies (createLobby and joinLobby) into the online flow, which waits on ASK-7. The manual check inside Steam that lobbies and achievements work, which needs a person.
