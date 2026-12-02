@@ -545,10 +545,11 @@ describe("Room betting lobby", () => {
     it("drops a scourge cast when the member's warlock is missing", () => {
       const r = fighting();
       const members = (r as unknown as { members: { id: number; warlock: number }[] }).members;
-      members.find((m) => m.id === 1)!.warlock = 999;
+      const member = members.find((m) => m.id === 1) as unknown as { warlock: number; pending?: { cast?: unknown } };
+      member.warlock = 999;
       r.queueInput(1, 1, { cast: { spell: "scourge", x: 0, y: 0 } });
-      expect(scourgeCasts(tickOnce(r))).toBe(0);
-      expect(r.game!.warlocks[1]!.hp).toBe(100);
+      expect(member.pending).toBeDefined();
+      expect(member.pending!.cast).toBeUndefined();
     });
 
     it("drops an unknown spell id without effect", () => {
