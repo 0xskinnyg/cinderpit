@@ -8,7 +8,14 @@ export interface ReportedMatch {
 /** Minimal preload surface. No raw ipcRenderer is exposed. */
 export interface CinderpitBridge {
   platform: string;
-  steam: { available: boolean; reportMatch(result: ReportedMatch): void };
+  steam: {
+    available: boolean;
+    reportMatch(result: ReportedMatch): void;
+    /** Makes a Steam lobby for a room code. Returns the lobby id, or undefined when Steam is unavailable or refuses. */
+    createLobby(roomCode: string): string | undefined;
+    /** Joins a known Steam lobby. Returns its room code, or undefined when unavailable or unknown. */
+    joinLobby(lobbyId: string): string | undefined;
+  };
 }
 
 export interface ContextBridgeLike {
@@ -18,6 +25,8 @@ export interface ContextBridgeLike {
 export interface BridgeOptions {
   /** Injected by the shell once Steam is wired. Absent means Steam is unavailable and reporting is a no-op. */
   reportMatch?: (result: ReportedMatch) => void;
+  createLobby?: (roomCode: string) => string | undefined;
+  joinLobby?: (lobbyId: string) => string | undefined;
 }
 
 export function exposeBridge(bridge: ContextBridgeLike, platform: string, opts: BridgeOptions = {}): void {
@@ -25,6 +34,8 @@ export function exposeBridge(bridge: ContextBridgeLike, platform: string, opts: 
   const steam = Object.freeze({
     available: report !== undefined,
     reportMatch: (result: ReportedMatch): void => { report?.(result); },
+    createLobby: (roomCode: string): string | undefined => opts.createLobby?.(roomCode),
+    joinLobby: (lobbyId: string): string | undefined => opts.joinLobby?.(lobbyId),
   });
   const api: CinderpitBridge = Object.freeze({ platform, steam });
   bridge.exposeInMainWorld("cinderpit", api);

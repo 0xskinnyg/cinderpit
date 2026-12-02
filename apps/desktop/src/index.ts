@@ -8,3 +8,4 @@ export * from "./steamworks.js";
 export * from "./achievementTracker.js";
 export * from "./entry.js";
 export * from "./preload-entry.js";
+export * from "./lobbyIpc.js";

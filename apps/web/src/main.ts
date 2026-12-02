@@ -11,6 +11,7 @@ import { Fx, PALETTE } from "./fx.js";
 import { drawBanner, drawBoard, drawMenu, drawOnline, drawResult, drawSettings, drawSpells, drawTop, type OnlineView, type Screen } from "./hud.js";
 import { OnlineSession } from "./onlineConnect.js";
 import { menuKey, openMenu, type OnlineMenu } from "./onlineMenu.js";
+import { announceRoom } from "./steamLobby.js";
 import { showReconnectBanner, type FlowState } from "./onlineFlow.js";
 import { loadName, saveName } from "./playerName.js";
 import { LobbyScreen } from "./lobbyScreen.js";
@@ -107,6 +108,8 @@ const NET_TIMERS = { now: () => performance.now(), setTimeout: (fn: () => void, 
 let serverError: string | undefined;
 
 let lobby: LobbyScreen | null = null;
+/** Set when we pressed Create Room: the next lobby state gets a Steam lobby (when Steam is there). */
+let announcePending = false;
 let countdownStartedAt: number | null = null;
 let lastBeep = -1;
 /** Fake wallet: approves every bet. A real wallet implements the same `Wallet` interface later. */
@@ -122,6 +125,7 @@ function makeLobby(): LobbyScreen {
 /** Keeps the lobby screen and countdown timer in step with the flow state. Called every frame. */
 function syncOnline(nowMs: number): void {
   const st = session?.flow.state;
+  if (st?.kind === "lobby" && announcePending) { announcePending = false; announceRoom(window.cinderpit?.steam, st.code); }
   if (st?.kind === "lobby") { lobby ??= makeLobby(); lobby.setBets({ entries: st.bets.entries, poolLamports: st.bets.poolLamports }); }
   else lobby = null;
   if (st?.kind === "countdown") {
@@ -148,7 +152,7 @@ function openOnline(): void {
   session = r.ok ? new OnlineSession(webSocketFactory(r.url), NET_TIMERS, () => onlineMenu.name, () => {}, onServerMessage) : null;
   mode = "online";
 }
-function leaveOnline(): void { session?.dispatch({ type: "action", action: "leave" }); session = null; lobby = null; countdownStartedAt = null; dropMatch(); mode = "menu"; }
+function leaveOnline(): void { announcePending = false; session?.dispatch({ type: "action", action: "leave" }); session = null; lobby = null; countdownStartedAt = null; dropMatch(); mode = "menu"; }
 
 // The live online match, from `start` until the match ends or we leave. Snapshots feed it as they arrive.
 let match: OnlineMatch | null = null;
@@ -192,7 +196,7 @@ function onlineKey(e: KeyboardEvent): void {
     if (a.type === "cancel") leaveOnline();
     else if (a.type === "saveName") onlineMenu = { ...onlineMenu, name: saveName(localStorage, a.name) };
     else if (a.type === "quickplay") session.dispatch({ type: "action", action: "quickplay" });
-    else if (a.type === "create") session.dispatch({ type: "action", action: "create" });
+    else if (a.type === "create") { announcePending = true; session.dispatch({ type: "action", action: "create" }); }
     else session.dispatch({ type: "join", code: a.code });
     return;
   }
