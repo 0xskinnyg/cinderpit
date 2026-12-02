@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  balanceReader,
   checkPayout,
   expectedWinnerDelta,
   prepareLocalnet,
   requireLocalnet,
   runMatchStep,
+  waitForHealth,
   type MatchStepDeps,
   type Runner,
   type RunResult,
@@ -150,5 +152,31 @@ describe("runMatchStep", () => {
     expect(r.ok).toBe(false);
     expect(r.message).toContain("boom");
     expect(t.log).toContain("stop");
+  });
+});
+
+describe("balanceReader", () => {
+  it("returns the balance as a bigint", async () => {
+    const read = balanceReader({ getBalance: async () => 42, accountExists: async () => true });
+    expect(await read("A")).toBe(42n);
+  });
+  it("returns null for a missing account", async () => {
+    const read = balanceReader({ getBalance: async () => 0, accountExists: async () => false });
+    expect(await read("A")).toBeNull();
+  });
+});
+
+describe("waitForHealth", () => {
+  it("retries until the server answers", async () => {
+    let n = 0;
+    const sleeps: number[] = [];
+    await waitForHealth(async () => ++n >= 3, "u", async (ms) => void sleeps.push(ms));
+    expect(n).toBe(3);
+    expect(sleeps).toHaveLength(2);
+  });
+  it("treats a throwing fetch as not ready, then gives up", async () => {
+    await expect(
+      waitForHealth(async () => { throw new Error("refused"); }, "http://x", async () => {}, 3),
+    ).rejects.toThrow("server did not become healthy at http://x");
   });
 });
