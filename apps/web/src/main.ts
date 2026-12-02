@@ -5,7 +5,7 @@ import { openSettings, settingsKey, type SettingsScreenState } from "./settingsS
 import { sfxForEvents } from "./sfxEvents.js";
 import { spellForKey } from "./keymap.js";
 import { ShopScreen } from "./shopScreen.js";
-import { asciify, Bits, THEMES, drawIce, drawPillars, drawPlatforms, ICE_PRIO, PILLAR_PRIO, PLATFORM_PRIO, toBraille, warlockCells, type Cells } from "@cinderpit/render";
+import { asciify, Bits, THEMES, warlockTint, drawIce, drawPillars, drawPlatforms, ICE_PRIO, PILLAR_PRIO, PLATFORM_PRIO, toBraille, warlockCells, type Cells } from "@cinderpit/render";
 import { botInput, createBrain, createGame, step, SPELL_DEFS, SPELLS, type Brain, type Game, type Input, type SpellId } from "@cinderpit/sim";
 import { Fx, PALETTE } from "./fx.js";
 import { drawBanner, drawBoard, drawMenu, drawOnline, drawResult, drawSettings, drawSpells, drawTop, type OnlineView, type Screen } from "./hud.js";
@@ -450,7 +450,7 @@ function render(t: number): void {
   const order = [...game.warlocks].filter((w) => w.alive).sort((p, q) => p.y - q.y);
   for (const w of order) {
     const col = Math.round(toCellX(view, w.x)), row = Math.round(toCellY(view, w.y));
-    const color = PALETTE[w.color]!;
+    const color = warlockTint(PALETTE[w.color]!, w.id, me);
     const hurt = (hurtUntil.get(w.id) ?? 0) > performance.now();
     const ext = drawWarlock(w, col, row, color, Math.floor(frame / 6), hurt);
     const nm = (w.id === me ? ">" : "") + w.name.slice(0, 8);
