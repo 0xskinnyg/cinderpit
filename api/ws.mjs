@@ -7881,8 +7881,19 @@ const DEFAULT_CONFIG = {
   iceCount: 2,
   iceRadius: 2,
   platformCount: 2,
-  platformRadius: 2
+  platformRadius: 2,
+  map: 0
 };
+const MAPS = [
+  { name: "Cinderpit", pillarCount: 3, pillarRadius: 0.8, iceCount: 2, iceRadius: 2, platformCount: 2, platformRadius: 2 },
+  { name: "Frostfield", pillarCount: 2, pillarRadius: 0.7, iceCount: 4, iceRadius: 2.2, platformCount: 1, platformRadius: 2.2 },
+  { name: "Ruins", pillarCount: 6, pillarRadius: 0.9, iceCount: 0, iceRadius: 2, platformCount: 3, platformRadius: 1.6 }
+];
+function mapConfig(map) {
+  const id = Number.isInteger(map) && map >= 0 && map < MAPS.length ? map : 0;
+  const { name: _name, ...rest } = MAPS[id];
+  return { ...rest, map: id };
+}
 const PLAYER_COLORS = 8;
 const ICE_FRICTION_MUL = 0.2;
 const LAVA_CREDIT_SECONDS = 8;
@@ -21759,6 +21770,7 @@ class Room {
   seats;
   code;
   reconnectGraceMs;
+  map;
   pillarCount;
   iceCount;
   platformCount;
@@ -21780,9 +21792,11 @@ class Room {
     this.seats = opts.seats ?? 4;
     this.code = opts.code ?? "ROOM";
     this.reconnectGraceMs = opts.reconnectGraceMs ?? DEFAULT_RECONNECT_GRACE_MS;
-    this.pillarCount = opts.pillarCount ?? ONLINE_PILLAR_COUNT;
-    this.iceCount = opts.iceCount ?? ONLINE_ICE_COUNT;
-    this.platformCount = opts.platformCount ?? ONLINE_PLATFORM_COUNT;
+    const m = mapConfig(opts.map ?? 0);
+    this.map = m.map;
+    this.pillarCount = opts.pillarCount ?? m.pillarCount ?? ONLINE_PILLAR_COUNT;
+    this.iceCount = opts.iceCount ?? m.iceCount ?? ONLINE_ICE_COUNT;
+    this.platformCount = opts.platformCount ?? m.platformCount ?? ONLINE_PLATFORM_COUNT;
   }
   /** The finished match record, or null while the match is not over. */
   get record() {
@@ -21950,9 +21964,9 @@ class Room {
     for (const m of this.members) seatOf[m.color] = m;
     let botNo = 0;
     const specs = seatOf.map((m) => m ? { name: m.name } : { name: `Bot ${++botNo}`, bot: true });
-    const g = createGame(specs, { seed: this.seed, pillarCount: this.pillarCount, iceCount: this.iceCount, platformCount: this.platformCount });
+    const g = createGame(specs, { ...mapConfig(this.map), seed: this.seed, pillarCount: this.pillarCount, iceCount: this.iceCount, platformCount: this.platformCount });
     this.game = g;
-    this.recorder = new MatchRecorder(this.seed, specs, { pillarCount: this.pillarCount, iceCount: this.iceCount, platformCount: this.platformCount });
+    this.recorder = new MatchRecorder(this.seed, specs, { ...mapConfig(this.map), pillarCount: this.pillarCount, iceCount: this.iceCount, platformCount: this.platformCount });
     for (const m of this.members) m.warlock = m.color;
     seatOf.forEach((m, i) => {
       if (!m) this.brains.set(i, createBrain(this.seed, i));

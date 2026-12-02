@@ -31,6 +31,8 @@ export interface Config {
   /** Platforms per round: standing on one is safe from lava. 0 disables them. */
   platformCount: number;
   platformRadius: number;
+  /** Map id (index into MAPS). Travels in the numeric cfg of `start`; 0 is the original layout. */
+  map: number;
 }
 
 export interface Pillar { x: number; y: number; r: number }

@@ -629,3 +629,16 @@ describe("Room bots", () => {
     expect(r.bots).toBe(0);
   });
 });
+
+describe("Room map", () => {
+  it("sends the map id and its terrain in start, and a client rebuilds the same layout", () => {
+    const r = new Room({ seed: 5, map: 2 });
+    r.join(1, "a"); r.setBots(1, 3); r.start(1);
+    const m = [...r.drain().get(1)!].find((x) => x.type === "start") as Extract<ServerMessage, { type: "start" }>;
+    expect(m.cfg.map).toBe(2);
+    expect(m.cfg.pillarCount).toBe(6);
+    const client = createGame([{ name: "a" }, { name: "b" }, { name: "c" }, { name: "d" }], { ...m.cfg, seed: m.seed });
+    expect(client.pillars).toEqual(r.game!.pillars);
+    expect(client.terrain).toEqual(r.game!.terrain);
+  });
+});

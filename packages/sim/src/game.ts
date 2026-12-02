@@ -42,7 +42,34 @@ export const DEFAULT_CONFIG: Config = {
   iceRadius: 2,
   platformCount: 2,
   platformRadius: 2,
+  map: 0,
 };
+
+export interface MapDef {
+  name: string;
+  pillarCount: number; pillarRadius: number;
+  iceCount: number; iceRadius: number;
+  platformCount: number; platformRadius: number;
+}
+
+/** Terrain presets. Map 0 is the original layout. Placement stays seeded, so a map id plus a seed fixes the layout. */
+export const MAPS: readonly MapDef[] = [
+  { name: "Cinderpit", pillarCount: 3, pillarRadius: 0.8, iceCount: 2, iceRadius: 2, platformCount: 2, platformRadius: 2 },
+  { name: "Frostfield", pillarCount: 2, pillarRadius: 0.7, iceCount: 4, iceRadius: 2.2, platformCount: 1, platformRadius: 2.2 },
+  { name: "Ruins", pillarCount: 6, pillarRadius: 0.9, iceCount: 0, iceRadius: 2, platformCount: 3, platformRadius: 1.6 },
+];
+
+/** Deterministic map for a seed. Unknown ids fall back to map 0. */
+export function mapForSeed(seed: number): number {
+  return (seed >>> 0) % MAPS.length;
+}
+
+/** Config fields for a map id (terrain counts and radii plus the id itself). */
+export function mapConfig(map: number): Partial<Config> {
+  const id = Number.isInteger(map) && map >= 0 && map < MAPS.length ? map : 0;
+  const { name: _name, ...rest } = MAPS[id]!;
+  return { ...rest, map: id };
+}
 
 export const PLAYER_COLORS = 8;
 /** Friction on ice is this fraction of normal friction, so warlocks keep sliding. */
