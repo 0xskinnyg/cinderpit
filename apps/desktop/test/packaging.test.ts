@@ -31,3 +31,17 @@ describe("desktop packaging config", () => {
     expect(Object.keys(builder).filter((k) => ["mac", "win", "linux"].includes(k)).sort()).toEqual(["linux", "mac", "win"]);
   });
 });
+
+describe("desktop packaging pins", () => {
+  const pkg = read("package.json");
+  it("pins electron, electron-builder and steamworks.js exactly", () => {
+    for (const v of [pkg["dependencies"]["steamworks.js"], pkg["devDependencies"]["electron"], pkg["devDependencies"]["electron-builder"]]) {
+      expect(v).toMatch(/^\d+\.\d+\.\d+$/);
+    }
+  });
+
+  it("keeps packaging out of the root build", () => {
+    expect(pkg["scripts"]["package"]).toContain("electron-builder");
+    expect(pkg["scripts"]["build"]).not.toContain("electron-builder");
+  });
+});
