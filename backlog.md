@@ -190,6 +190,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   Roboto: first piece merged. Still to do: The F hotkey binding and cast input in the web client (apps/web/src/main.ts, hud.ts). Ultimates are not in the shop yet, with no gold cost or buy flow. The rest of the Scourge family has no members yet. Nothing shows the ultimate in the HUD (cooldown or ready state).
   Roboto: first piece merged. Still to do: Not done: the F hotkey binding in the web client and the cast input for it. Also not done: the server Room accepting scourge and rejecting other ultimates. Ultimates are not yet in the shop, with no gold cost or buy flow. The rest of the Scourge family has no members yet. Nothing shows the ultimate
 - [ ] G5 Pillars and terrain types (ice, platform)
+  Roboto: first piece merged. Still to do: The manual browser check that pillars, ice and platforms show in an online match. A person has to do it, and docs/OWNERCHECKS.md already lists it.
   Roboto: first piece merged. Still to do: A manual browser check that pillars, ice and platforms show in an online match, which needs a person. It also depends on ASK-7 wiring online play into main.ts.
   Roboto: first piece merged. Still to do: A manual browser check that pillars, ice and platforms show in an online match, which needs a person. If steps 1 to 4 find a gap in the render code that doesn't fit this change, that gap is also left.
   Roboto: first piece merged. Still to do: The manual browser check that pillars, ice and platforms show in an online match. A person must do it.
