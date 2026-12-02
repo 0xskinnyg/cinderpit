@@ -20,3 +20,9 @@ export function resolveSteamJoin(steam: SteamLobbyApi | undefined, lobbyId: stri
   try { code = steam.joinLobby(lobbyId); } catch { code = undefined; }
   return code === undefined ? { ok: false, error: "unknown_lobby" } : { ok: true, code };
 }
+
+/** Reads a Steam lobby id the shell passed as `?lobby=<id>` (a Steam invite or `+connect_lobby` launch). Undefined when absent or not digits. */
+export function lobbyIdFromSearch(search: string): string | undefined {
+  const v = new URLSearchParams(search).get("lobby");
+  return v !== null && /^[0-9]{1,20}$/.test(v) ? v : undefined;
+}
