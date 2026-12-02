@@ -9,13 +9,12 @@ describe("calm palette", () => {
     expect(luminance("#ffffff")).toBeCloseTo(1, 5);
     expect(contrastRatio("#000000", "#ffffff")).toBeCloseTo(21, 3);
   });
-  it("keeps ember terrain colors low-saturation", () => {
-    const t = THEMES.ember;
+  it.each(Object.values(THEMES))("keeps $id terrain colors low-saturation", (t) => {
     for (const c of [t.background, t.arenaFloor, t.border]) expect(saturation(c)).toBeLessThanOrEqual(0.2);
     for (const c of [t.accent, t.fire, t.lava]) expect(saturation(c)).toBeLessThanOrEqual(0.6);
   });
-  it("makes the local player the highest-contrast element", () => {
-    const bg = THEMES.ember.background;
+  it.each(Object.values(THEMES))("makes the local player the highest-contrast element on $id", (t) => {
+    const bg = t.background;
     expect(contrastRatio(PLAYER_COLOR, bg)).toBeGreaterThanOrEqual(12);
     for (const c of WARLOCK_PALETTE) expect(contrastRatio(PLAYER_COLOR, bg)).toBeGreaterThan(contrastRatio(c, bg));
   });
@@ -26,7 +25,7 @@ describe("calm palette", () => {
     expect(new Set(WARLOCK_PALETTE).size).toBe(WARLOCK_PALETTE.length);
     for (const c of WARLOCK_PALETTE) {
       expect(saturation(c)).toBeLessThanOrEqual(0.45);
-      expect(contrastRatio(c, THEMES.ember.background)).toBeGreaterThanOrEqual(5);
+      for (const t of Object.values(THEMES)) expect(contrastRatio(c, t.background)).toBeGreaterThanOrEqual(5);
     }
   });
 });
