@@ -531,6 +531,26 @@ describe("Room betting lobby", () => {
       expect(r.game!.warlocks[0]!.cd.scourge).toBe(0);
     });
 
+    it("does not apply the ultimate guard to a non-ultimate cast without the item", () => {
+      const r = fighting();
+      r.game!.warlocks[0]!.items.length = 0;
+      r.queueInput(1, 1, { cast: { spell: "fireball", x: 5, y: 0 } });
+      const casts = (tickOnce(r).get(1) ?? [])
+        .flatMap((m) => (m.type === "events" ? m.events : []))
+        .filter((e) => e.type === "cast");
+      expect(casts).toHaveLength(1);
+      expect(casts[0]).toMatchObject({ type: "cast", spell: "fireball", by: 0 });
+    });
+
+    it("drops a scourge cast when the member's warlock is missing", () => {
+      const r = fighting();
+      const members = (r as unknown as { members: { id: number; warlock: number }[] }).members;
+      members.find((m) => m.id === 1)!.warlock = 999;
+      r.queueInput(1, 1, { cast: { spell: "scourge", x: 0, y: 0 } });
+      expect(scourgeCasts(tickOnce(r))).toBe(0);
+      expect(r.game!.warlocks[1]!.hp).toBe(100);
+    });
+
     it("drops an unknown spell id without effect", () => {
       const r = fighting();
       r.queueInput(1, 1, { cast: { spell: "doom" as never, x: 0, y: 0 } });
