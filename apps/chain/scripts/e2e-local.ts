@@ -1,5 +1,5 @@
 /**
- * Local end to end: validator, program, airdrops, then (pending) a 2-player wagered match.
+ * Local end to end: validator, program, airdrops, then (not yet wired) a 2-player wagered match.
  * Run by hand from the repo root: `pnpm e2e:local`. Not part of `pnpm test`.
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -46,9 +46,9 @@ async function main(): Promise<void> {
   });
   try {
     console.log("validator up, program loaded, wallets funded");
-    // TODO(C9, second piece): start the loopback server, drive a 2-player wagered match with bot clients,
-    // then compare the winner's balance with expectedWinnerDelta/checkPayout from ./e2e-lib.
-    console.log("match step pending: nothing verified beyond setup");
+    // The real loopback server, bot clients and balance wiring for runMatchStep (./e2e-lib) are not hooked up yet.
+    // Until they are, fail loudly rather than claim success.
+    throw new Error("match step not implemented");
   } finally {
     await validator.stop();
     rmSync(ledgerDir, { recursive: true, force: true });
