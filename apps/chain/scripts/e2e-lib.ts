@@ -17,7 +17,7 @@ export interface Background {
 /** All process spawning goes through this, so tests can use a fake. */
 export interface Runner {
   run(cmd: string, args: string[], opts?: { cwd?: string }): Promise<RunResult>;
-  start(cmd: string, args: string[], opts?: { cwd?: string }): Background;
+  start(cmd: string, args: string[], opts?: { cwd?: string; env?: Record<string, string> }): Background;
 }
 
 export type ExpectedDelta = { ok: true; delta: bigint } | { ok: false; reason: string };
@@ -147,4 +147,33 @@ export async function runMatchStep(d: MatchStepDeps): Promise<StepResult> {
   } finally {
     await server?.stop().catch(() => {});
   }
+}
+
+/** The one RPC call the balance reader needs; `Connection.getBalance` fits it. */
+export interface BalanceClient {
+  getBalance(address: string): Promise<number>;
+  /** Null when the account does not exist. */
+  accountExists(address: string): Promise<boolean>;
+}
+
+/** Lamport balance of an address, or null when the account is missing. */
+export function balanceReader(c: BalanceClient): (address: string) => Promise<bigint | null> {
+  return async (address) => {
+    if (!(await c.accountExists(address))) return null;
+    return BigInt(await c.getBalance(address));
+  };
+}
+
+/** Polls `url` until it answers ok. Throws when it never does. `fetchOk` returns false or throws while the server is down. */
+export async function waitForHealth(
+  fetchOk: (url: string) => Promise<boolean>,
+  url: string,
+  sleep: (ms: number) => Promise<void>,
+  maxChecks = 60,
+): Promise<void> {
+  for (let i = 0; i < maxChecks; i++) {
+    if (await fetchOk(url).catch(() => false)) return;
+    await sleep(250);
+  }
+  throw new Error(`server did not become healthy at ${url}`);
 }
