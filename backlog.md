@@ -257,4 +257,5 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   Roboto: first piece merged. Still to do: Two more maps and the map improvements. A manual browser check of the new colors, which needs a person. Colors outside the ember and default themes. The player visibility check in online matches.
   You can split this task into multiple ones.
 - [ ] CIN-57 Add pixel font to improve UI
+  Roboto: first piece merged. Still to do: A manual browser check that the pixel font looks right and nothing overflows in the menu, HUD and lobby. A person has to do it.
 - [ ] CIN-58 Use the images attached (in the JIRA ticket) - to improve the art overall (keep less pixels and details - Characters should be more identifiable amongst the terrain)
