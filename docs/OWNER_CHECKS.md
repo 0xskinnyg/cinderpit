@@ -110,3 +110,55 @@ The font is Press Start 2P (`apps/web/src/font.ts`). If it fails to load, the ca
 3. Press `Enter` and play single player. Look for: the HUD (health, cooldowns, gold, round text) uses the pixel font and nothing is cut off or overlaps. Play to the end of a round and look at the round-end and result lines.
 4. Press `O` for Play Online, then Create Room. Look for: the lobby (room code, seats, bot count, names) uses the pixel font with no overflow or clipped text. Join from a second tab and check the roster with two names.
 5. Resize the window smaller and larger. Look for: the text re-fits the grid and stays inside the screen.
+
+## IMP-15: local chain e2e
+
+Replaces IMP-9. This check needs a terminal, not a browser. **A PASS is not yet possible.** No run of the script is recorded here: the output below is read from the code (`apps/chain/scripts/e2e-local.ts` and `e2e-lib.ts`).
+
+### Prerequisites
+
+Localnet only. The script stops if `CINDERPIT_CLUSTER` is set to anything else.
+
+- The Rust/Anchor toolchain, with `cargo build-sbf`. `apps/chain/rust-toolchain.toml` pins Rust 1.81.0. The script does not call the `anchor` CLI.
+- The `solana` CLI and `solana-test-validator` on your `PATH`.
+- Workspace dependencies installed (`pnpm install`).
+- No validator already running. The script uses `http://127.0.0.1:8899`.
+
+### Command
+
+From the repo root:
+
+```sh
+pnpm e2e:local
+```
+
+`apps/chain/package.json` defines no `e2e` script.
+
+### Expected output today
+
+The script builds the program, starts a validator with it preloaded, airdrops three throwaway wallets and starts the server on a free loopback port. If all of that works, it ends with these lines and a non-zero exit:
+
+```
+validator up, program loaded, wallets funded
+FAIL: match step failed: match step not implemented: playMatch needs the on-chain Settler and wager rooms in the server
+```
+
+Any other message means something else went wrong. The script discards the server's output, so for `server did not become healthy`, start the server by hand to see the error: `pnpm --filter @cinderpit/server exec tsx src/start.ts`.
+
+### Still missing
+
+- `playMatch` in `apps/chain/scripts/e2e-local.ts` is a stub that only throws.
+- The program (`apps/chain/programs/cinderpit/src/lib.rs`) has `initialize_config`, `create_match` and `join_match` only. It has no `settle` or `refund` instruction, nor the `lock_match` and `leave_match` that `SPEC.md` also lists.
+- The server has the `Settler` interface and a `FakeSettler` (`apps/server/src/settler.ts`), but no on-chain `Settler`.
+- `WageredRoom` (`apps/server/src/wagerRoom.ts`) is exported but not used by `hub.ts`, `main.ts` or `start.ts`.
+- The script never sends `initialize_config`, so no settle authority or fee is set on chain.
+
+### Decision for the owner
+
+Make this before the wiring is planned: **which key signs the settle and refund transactions on localnet, and how does the server receive it?**
+
+- `SPEC.md` says `settle` is signed by the authority only, and the settle authority key comes from `SETTLE_KEYPAIR_PATH`. It says anyone may send `refund` after the deadline, so the open point for refund is which key the server uses to send it. The server does not read `SETTLE_KEYPAIR_PATH` today.
+- The script generates its authority keypair in memory, funds it, and does not pass it to the server.
+- Commit `f4e1a39`, which is not on this branch or `main`, uses a different input: `SOLANA_RPC_URL` with `AUTHORITY_KEY`. It adds a `ChainSettler` that still needs a real chain client. Your answer should say which names to use.
+
+Never commit a keypair.
