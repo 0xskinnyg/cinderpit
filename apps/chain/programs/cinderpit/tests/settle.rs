@@ -30,7 +30,7 @@ fn create_by(env: &mut Env, creator: &Keypair, stake: u64) {
     send(env, ix, &[creator]).unwrap();
 }
 
-/// A Locked match (`lock_match` is not built, so the state is written directly).
+/// A Locked match. The state is written directly; `lock.rs` covers the real `lock_match`.
 fn locked(fee_bps: u16, stake: u64, count: usize) -> Game {
     let mut env = setup();
     init_config(&mut env, fee_bps).unwrap();

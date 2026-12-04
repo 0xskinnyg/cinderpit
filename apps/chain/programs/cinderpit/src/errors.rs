@@ -28,4 +28,8 @@ pub enum CinderpitError {
     WinnerNotPlayer,
     #[msg("winner account does not match the winner argument")]
     WinnerMismatch,
+    #[msg("not enough players to lock the match")]
+    NotEnoughPlayers,
+    #[msg("settle deadline has passed")]
+    DeadlinePassed,
 }
