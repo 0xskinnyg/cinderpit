@@ -318,7 +318,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   So a buy clicked as the shop closes, or a double click before the next `shop` message, drops the player from a live match.
   Add these codes to the non-fatal set. The flow state must stay unchanged and the connection must stay open.
   Done when a table test in `apps/web/test/onlineFlow.test.ts` shows each code leaves lobby, playing and shop states intact with `close` false, an unknown code such as `room_closed` still returns to the menu, and `pnpm typecheck && pnpm test && pnpm build` passes.
-- [ ] IMP-14 Recover or leave cleanly when the connection drops before a match, or the seat is gone
+- [x] IMP-14 Recover or leave cleanly when the connection drops before a match, or the seat is gone
   Evidence: the `welcome` case in `apps/web/src/onlineFlow.ts` keeps the old state on every reconnect.
   The server keeps no seat for a lobby or queued player (`Hub.onClose` calls `room.leave` or `matchmaker.leave`). This leaves two stuck screens:
   - A player who was queued stays on "connecting" forever, because `pending` was already cleared and nothing is re-sent.
