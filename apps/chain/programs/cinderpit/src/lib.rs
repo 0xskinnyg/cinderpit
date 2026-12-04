@@ -24,6 +24,10 @@ pub mod cinderpit {
         join_match::join_match_handler(ctx)
     }
 
+    pub fn lock_match(ctx: Context<LockMatch>) -> Result<()> {
+        lock_match::lock_match_handler(ctx)
+    }
+
     pub fn settle(ctx: Context<Settle>, winner: Pubkey, result_hash: [u8; 32]) -> Result<()> {
         settle::settle_handler(ctx, winner, result_hash)
     }

@@ -72,7 +72,7 @@ from `apps/chain` with the same three names.
 | `create_match` | creator | opens a `Match` with stake and player limits |
 | `join_match` | player | deposits the exact stake, once per player |
 | `leave_match` | player | withdraws the stake, only before lock |
-| `lock_match` | see program | moves `Open` to `Locked` |
+| `lock_match` | settle authority only | moves `Open` to `Locked`; needs 2 or more players and the deadline not passed |
 | `settle(winner, result_hash)` | settle authority only | pays the winner, pays the fee, closes accounts |
 | `refund` | anyone | after the deadline, if not settled, returns stakes |
 
