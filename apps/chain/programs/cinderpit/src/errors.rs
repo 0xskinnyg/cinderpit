@@ -16,4 +16,16 @@ pub enum CinderpitError {
     AlreadyJoined,
     #[msg("arithmetic overflow")]
     Overflow,
+    #[msg("signer is not the settle authority")]
+    WrongAuthority,
+    #[msg("treasury does not match the config")]
+    WrongTreasury,
+    #[msg("creator does not match the match")]
+    WrongCreator,
+    #[msg("match is not locked")]
+    NotLocked,
+    #[msg("winner is not a player in the match")]
+    WinnerNotPlayer,
+    #[msg("winner account does not match the winner argument")]
+    WinnerMismatch,
 }
