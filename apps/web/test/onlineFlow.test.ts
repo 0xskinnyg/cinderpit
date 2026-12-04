@@ -93,6 +93,12 @@ describe("onlineFlow", () => {
       expect(f.close).toBe(true);
     }
   });
+  it("a bet that arrives after the start does not drop the player from the match", () => {
+    const c = run(initialFlow(), { type: "action", action: "quickplay" }, msg({ type: "welcome", id: 1, token: "t" }), msg(lobby(1)), msg(start));
+    const r = reduce(c.flow, msg({ type: "error", code: "bets_locked", message: "x" }));
+    expect(r.flow).toEqual(c.flow);
+    expect(r.close).toBe(false);
+  });
   it("leave closes and returns to menu", () => {
     const c = run(initialFlow(), { type: "action", action: "quickplay" });
     const r = reduce(c.flow, { type: "action", action: "leave" });
