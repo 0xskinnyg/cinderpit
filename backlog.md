@@ -292,7 +292,8 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   Evidence: `apps/chain/scripts/e2e-local.ts:49` has `TODO(C9, second piece)`. It prints "nothing verified beyond setup" and exits 0, although C9 is marked done in `backlog.md`. Put the match step's logic in `apps/chain/scripts/e2e-lib.ts` as a pure function with injected I/O. It starts the loopback server, drives a 2-player wagered match with bot clients, reads both balances, and calls `checkPayout` and `expectedWinnerDelta`. It returns a pass or fail with the mismatch in the message. Call it from `e2e-local.ts` and exit non-zero on a mismatch. Until the step is wired in, the script must exit non-zero with "match step not implemented" and not print a success line.
   Add tests in `apps/chain/test/e2e-lib.test.ts` with fakes: matching balances pass, a wrong winner delta fails, and a missing balance fails. No validator and no network in tests.
   Done when `pnpm typecheck && pnpm test && pnpm build` passes and `grep -n "TODO(C9" apps/chain/scripts/e2e-local.ts` finds nothing.
-- [!] IMP-9 Run the local chain e2e once and record the result (after: IMP-8)
+- [x] IMP-9 Run the local chain e2e once and record the result (after: IMP-8)
+  Roboto: settled by the audit without a person: Its spec expects a PASS line, but `e2e-local.ts` always fails with "match step not implemented", and the manual run belongs in `docs/OWNER_CHECKS.md` (IMP-15).
   Needs a person with `solana-test-validator` and the Rust/Anchor toolchain installed, because Roboto cannot run a validator. Run `pnpm --filter @cinderpit/chain e2e`, or whatever script name `apps/chain/package.json` defines. Then add a short "local chain e2e" section to `docs/OWNER_CHECKS.md` with the command, the expected PASS line, and the outcome and date of this run.
 - [x] IMP-10 Shut the server down cleanly on SIGTERM and SIGINT
   Evidence: SPEC.md:105 requires "graceful shutdown on SIGTERM", but a search found no SIGTERM or SIGINT handler. `apps/server/src/start.ts` only calls `main`, so `Hub.shutdown()` never runs on a deploy or restart and players get no `shutting_down` message.
@@ -308,3 +309,33 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   Refresh `activity` only for a successfully decoded message that is not `ping`. Oversized and undecodable messages must not refresh it either.
   `apps/server/test/limits.test.ts:134` currently expects a ping to reset the clock. Change that test: a lobby receiving only pings closes after `idleLobbyMs`, a real lobby action such as `setBots` or `bet` resets the clock, and a garbage message does not.
   Done when those tests pass, `pnpm build:api` has been run with `api/ws.mjs` committed, and `pnpm typecheck && pnpm test && pnpm build` passes.
+- [ ] IMP-13 Stop a rejected bet, purchase or mode choice from throwing the player out to the menu
+  Evidence: `apps/web/src/onlineFlow.ts` treats every error code outside `NON_FATAL_ERRORS` (`not_host`, `too_few_players`, `already_started`, `bets_locked`) as fatal and goes to the menu.
+  The server also sends recoverable codes for refused actions while keeping the player seated:
+  - `Room.bet` sends `bad_bet` and `insufficient_balance`.
+  - `Room.buy` sends `not_shop`, `unknown_item`, `already_owned` and `not_enough_gold` (see `packages/sim/src/items.ts` and `shopBuy`), plus `no_warlock`.
+  - `Room.chooseMode` sends `bad_mode`.
+  So a buy clicked as the shop closes, or a double click before the next `shop` message, drops the player from a live match.
+  Add these codes to the non-fatal set. The flow state must stay unchanged and the connection must stay open.
+  Done when a table test in `apps/web/test/onlineFlow.test.ts` shows each code leaves lobby, playing and shop states intact with `close` false, an unknown code such as `room_closed` still returns to the menu, and `pnpm typecheck && pnpm test && pnpm build` passes.
+- [ ] IMP-14 Recover or leave cleanly when the connection drops before a match, or the seat is gone
+  Evidence: the `welcome` case in `apps/web/src/onlineFlow.ts` keeps the old state on every reconnect.
+  The server keeps no seat for a lobby or queued player (`Hub.onClose` calls `room.leave` or `matchmaker.leave`). This leaves two stuck screens:
+  - A player who was queued stays on "connecting" forever, because `pending` was already cleared and nothing is re-sent.
+  - A player in a lobby sees a stale lobby they are no longer in.
+  Fix on reconnect `welcome`:
+  - In `connecting`, send the state's intent again.
+  - In a host-made lobby (no `betMs`), send `join` with the same code. If the room is gone, the existing `unknown_room` error returns the player to the menu.
+  - In a quick-play lobby, go back to `connecting` and send `quickplay`.
+  - In countdown, playing or shop, a `welcome` whose id differs from the previous `playerId` means the seat was not resumed, so return to the menu with a `seat_lost` error. The same id keeps the state.
+  Make sure the lobby message that follows a rejoin is accepted, and that any new error text reads clearly on screen.
+  Done when tests in `apps/web/test/onlineFlow.test.ts` cover each of these cases, including the same-id resume, and `pnpm typecheck && pnpm test && pnpm build` passes.
+- [ ] IMP-15 Record the local chain e2e run as an owner check
+  This replaces IMP-9. `docs/OWNER_CHECKS.md` has no entry for the e2e run. Add a "local chain e2e" section with:
+  - The prerequisites: `solana-test-validator` and the Rust/Anchor toolchain, localnet only.
+  - The exact command from the repo root, `pnpm e2e:local`. `apps/chain/package.json` defines no `e2e` script.
+  - What it prints today: setup succeeds, then `FAIL` with "match step not implemented" and a non-zero exit. A PASS is not yet possible.
+  - What is still missing: `playMatch` in `apps/chain/scripts/e2e-local.ts` is a stub, and the server has no on-chain `Settler` or wager-room wiring.
+  - The decision the owner must make before that wiring is planned: which key signs the settle and refund transactions on localnet, and how the server receives it.
+  Check each statement against the code, and do not claim a run that did not happen.
+  Done when the section exists, every command and path in it matches the repo, and `pnpm typecheck && pnpm test && pnpm build` passes.
