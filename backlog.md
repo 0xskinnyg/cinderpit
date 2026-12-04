@@ -294,7 +294,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   Done when `pnpm typecheck && pnpm test && pnpm build` passes and `grep -n "TODO(C9" apps/chain/scripts/e2e-local.ts` finds nothing.
 - [!] IMP-9 Run the local chain e2e once and record the result (after: IMP-8)
   Needs a person with `solana-test-validator` and the Rust/Anchor toolchain installed, because Roboto cannot run a validator. Run `pnpm --filter @cinderpit/chain e2e`, or whatever script name `apps/chain/package.json` defines. Then add a short "local chain e2e" section to `docs/OWNER_CHECKS.md` with the command, the expected PASS line, and the outcome and date of this run.
-- [ ] IMP-10 Shut the server down cleanly on SIGTERM and SIGINT
+- [x] IMP-10 Shut the server down cleanly on SIGTERM and SIGINT
   Evidence: SPEC.md:105 requires "graceful shutdown on SIGTERM", but a search found no SIGTERM or SIGINT handler. `apps/server/src/start.ts` only calls `main`, so `Hub.shutdown()` never runs on a deploy or restart and players get no `shutting_down` message.
   Add a small function in `apps/server/src` that takes the `Running` server plus an injected signal registrar and exit function. On SIGTERM or SIGINT it calls `close()` once and then exits 0. A bounded fallback timer, also injected, forces the exit if closing hangs. A repeated signal must not close twice.
   Wire it in `start.ts`. Fly sends SIGINT by default, so both signals matter. Check that the `Dockerfile` start command delivers signals to the node process, and fix it if it does not.
