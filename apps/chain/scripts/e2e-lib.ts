@@ -149,6 +149,75 @@ export async function runMatchStep(d: MatchStepDeps): Promise<StepResult> {
   }
 }
 
+/** One bot client in the wagered match. */
+export interface MatchBot {
+  address: string;
+  /** Joins the match and pays the stake. */
+  join(): Promise<void>;
+  /** Resolves once the stake deposit is confirmed. */
+  confirmDeposit(): Promise<void>;
+  /** The winner as reported to this bot. Called before the release, so no result can be missed. */
+  result(): Promise<{ winner: string }>;
+  /** Must not hang: it is not covered by the match timeout. */
+  close(): Promise<void>;
+}
+
+export interface WagerMatchDeps {
+  bots: MatchBot[];
+  /** Lets the match start. Until this is called the match must neither start nor settle. */
+  release(): Promise<void>;
+  /** Resolves once the settlement paying `winner` is confirmed; rejects when it fails. */
+  confirmSettlement(winner: string): Promise<void>;
+  /** Schedules `fn` after `ms` and returns a cancel function. */
+  setTimer(fn: () => void, ms: number): () => void;
+  /** Limit for the whole match, from the first join to the confirmed settlement. */
+  timeoutMs: number;
+}
+
+/**
+ * Drives a 2-player wagered match; fits `MatchStepDeps.playMatch`. `onJoined` is called once, after both
+ * deposits are confirmed, and the match is released only when it resolves. Throws on any failure, and
+ * closes every bot on every path.
+ */
+export async function playWagerMatch(d: WagerMatchDeps, onJoined: () => Promise<void>): Promise<{ winner: string }> {
+  let cancelTimer: (() => void) | undefined;
+  try {
+    if (d.bots.length !== 2) throw new Error(`wagered match needs 2 players, got ${d.bots.length}`);
+    const addresses = d.bots.map((b) => b.address);
+    if (new Set(addresses).size !== addresses.length) throw new Error(`duplicate player address ${addresses[0]}`);
+
+    const timeout = new Promise<never>((_, reject) => {
+      cancelTimer = d.setTimer(() => reject(new Error(`timed out after ${d.timeoutMs} ms`)), d.timeoutMs);
+    });
+    // A rejected race leaves this function at once, so no later operation runs after a timeout.
+    const step = async <T>(label: string, op: () => Promise<T>): Promise<T> => {
+      try {
+        return await Promise.race([op(), timeout]);
+      } catch (e) {
+        throw new Error(`${label} failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    };
+
+    await Promise.all(d.bots.map((b) => step(`join of ${b.address}`, () => b.join())));
+    await Promise.all(d.bots.map((b) => step(`deposit of ${b.address}`, () => b.confirmDeposit())));
+    await step("join snapshot", onJoined);
+
+    const results = Promise.all(d.bots.map((b) => step(`result for ${b.address}`, () => b.result())));
+    results.catch(() => {}); // awaited below; this covers a release that fails first
+    await step("match release", () => d.release());
+
+    const winners = (await results).map((r) => r.winner);
+    const winner = winners[0]!;
+    if (winners.some((w) => w !== winner)) throw new Error(`bots reported different winners: ${winners.join(", ")}`);
+    if (!addresses.includes(winner)) throw new Error(`winner ${winner} is not a player`);
+    await step("settlement", () => d.confirmSettlement(winner));
+    return { winner };
+  } finally {
+    cancelTimer?.();
+    await Promise.allSettled(d.bots.map(async (b) => b.close()));
+  }
+}
+
 /** The one RPC call the balance reader needs; `Connection.getBalance` fits it. */
 export interface BalanceClient {
   getBalance(address: string): Promise<number>;

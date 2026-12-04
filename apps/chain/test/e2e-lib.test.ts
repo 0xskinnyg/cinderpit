@@ -3,13 +3,16 @@ import {
   balanceReader,
   checkPayout,
   expectedWinnerDelta,
+  playWagerMatch,
   prepareLocalnet,
   requireLocalnet,
   runMatchStep,
   waitForHealth,
+  type MatchBot,
   type MatchStepDeps,
   type Runner,
   type RunResult,
+  type WagerMatchDeps,
 } from "../scripts/e2e-lib.js";
 
 describe("expectedWinnerDelta", () => {
@@ -152,6 +155,151 @@ describe("runMatchStep", () => {
     expect(r.ok).toBe(false);
     expect(r.message).toContain("boom");
     expect(t.log).toContain("stop");
+  });
+});
+
+type Op = "join" | "deposit" | "result" | "release" | "settle" | "onJoined";
+
+/** `fail` throws from that operation, `hang` never resolves it. Bot operations are keyed like "join:B". */
+function wagerFakes(o: { fail?: string; hang?: string; winners?: string[]; addresses?: string[] } = {}) {
+  const log: string[] = [];
+  let fire: (() => void) | undefined;
+  let cancelled = 0;
+  const op = async (name: Op, who?: string): Promise<void> => {
+    const key = who ? `${name}:${who}` : name;
+    log.push(key);
+    if (o.fail === key) throw new Error("boom");
+    if (o.hang === key) {
+      // Fire the match timeout once everything else has had its turn.
+      queueMicrotask(() => fire!());
+      await new Promise<never>(() => {});
+    }
+  };
+  const bots: MatchBot[] = (o.addresses ?? ["A", "B"]).map((address, i) => ({
+    address,
+    join: () => op("join", address),
+    confirmDeposit: () => op("deposit", address),
+    result: async () => {
+      await op("result", address);
+      return { winner: o.winners?.[i] ?? "A" };
+    },
+    close: async () => void log.push(`close:${address}`),
+  }));
+  const deps: WagerMatchDeps = {
+    bots,
+    release: () => op("release"),
+    confirmSettlement: (w) => op("settle", w),
+    setTimer(fn) {
+      fire = fn;
+      return () => void cancelled++;
+    },
+    timeoutMs: 5000,
+  };
+  const onJoined = () => op("onJoined");
+  const closed = () => log.filter((l) => l.startsWith("close:"));
+  return { deps, log, onJoined, closed, cancelled: () => cancelled };
+}
+
+describe("playWagerMatch", () => {
+  it("joins, confirms, snapshots, releases, then settles", async () => {
+    const f = wagerFakes();
+    expect(await playWagerMatch(f.deps, f.onJoined)).toEqual({ winner: "A" });
+    expect(f.log).toEqual([
+      "join:A", "join:B", "deposit:A", "deposit:B", "onJoined",
+      "result:A", "result:B", "release", "settle:A", "close:A", "close:B",
+    ]);
+    expect(f.cancelled()).toBe(1);
+  });
+
+  it("does not release until onJoined resolves", async () => {
+    const f = wagerFakes();
+    let resolve!: () => void;
+    let called!: () => void;
+    const entered = new Promise<void>((r) => (called = r));
+    const done = playWagerMatch(f.deps, () => {
+      called();
+      return new Promise<void>((r) => (resolve = r));
+    });
+    await entered;
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(f.log).not.toContain("release");
+    resolve();
+    await done;
+    expect(f.log).toContain("release");
+  });
+
+  it.each([[["A"]], [["A", "B", "C"]]])("refuses player list %j", async (addresses) => {
+    const f = wagerFakes({ addresses });
+    await expect(playWagerMatch(f.deps, f.onJoined)).rejects.toThrow("needs 2 players");
+    expect(f.log).toEqual(addresses.map((a) => `close:${a}`));
+  });
+
+  it("refuses duplicate addresses", async () => {
+    const f = wagerFakes({ addresses: ["A", "A"] });
+    await expect(playWagerMatch(f.deps, f.onJoined)).rejects.toThrow("duplicate player address A");
+    expect(f.log).toEqual(["close:A", "close:A"]);
+  });
+
+  it.each([
+    ["join:B", "join of B failed: boom", "deposit:A"],
+    ["deposit:B", "deposit of B failed: boom", "onJoined"],
+    ["onJoined", "join snapshot failed: boom", "release"],
+    ["release", "match release failed: boom", "settle:A"],
+    ["result:B", "result for B failed: boom", "settle:A"],
+    ["settle:A", "settlement failed: boom", undefined],
+  ])("stops and closes both bots when %s fails", async (fail, message, never) => {
+    const f = wagerFakes({ fail });
+    await expect(playWagerMatch(f.deps, f.onJoined)).rejects.toThrow(message);
+    if (never) expect(f.log).not.toContain(never);
+    expect(f.closed()).toEqual(["close:A", "close:B"]);
+  });
+
+  it.each([
+    ["join:B", "deposit:A"],
+    ["deposit:B", "onJoined"],
+    ["onJoined", "release"],
+    ["release", "settle:A"],
+    ["result:B", "settle:A"],
+    ["settle:A", undefined],
+  ])("times out when %s hangs", async (hang, never) => {
+    const f = wagerFakes({ hang });
+    await expect(playWagerMatch(f.deps, f.onJoined)).rejects.toThrow("timed out after 5000 ms");
+    if (never) expect(f.log).not.toContain(never);
+    expect(f.closed()).toEqual(["close:A", "close:B"]);
+    expect(f.cancelled()).toBe(1);
+  });
+
+  it("rejects bots that disagree on the winner", async () => {
+    const f = wagerFakes({ winners: ["A", "B"] });
+    await expect(playWagerMatch(f.deps, f.onJoined)).rejects.toThrow("different winners: A, B");
+    expect(f.log.some((l) => l.startsWith("settle"))).toBe(false);
+    expect(f.closed()).toHaveLength(2);
+  });
+
+  it("rejects a winner who is not a player", async () => {
+    const f = wagerFakes({ winners: ["Z", "Z"] });
+    await expect(playWagerMatch(f.deps, f.onJoined)).rejects.toThrow("winner Z is not a player");
+    expect(f.log).not.toContain("settle:Z");
+    expect(f.closed()).toHaveLength(2);
+  });
+
+  it("closes the other bot and keeps the result when one close fails", async () => {
+    const f = wagerFakes();
+    f.deps.bots[0]!.close = () => {
+      throw new Error("close failed");
+    };
+    expect(await playWagerMatch(f.deps, f.onJoined)).toEqual({ winner: "A" });
+    expect(f.closed()).toEqual(["close:B"]);
+  });
+
+  it("gives runMatchStep a passing payout", async () => {
+    const f = wagerFakes();
+    // The winner is paid only once the settlement is confirmed.
+    const { deps } = matchDeps([], {
+      playMatch: (onJoined) => playWagerMatch(f.deps, onJoined),
+      getBalance: async () => (f.log.includes("settle:A") ? 1_950_100n : 100n),
+    });
+    expect(await runMatchStep(deps)).toEqual({ ok: true, message: "winner A balance rose by 1950000" });
   });
 });
 
