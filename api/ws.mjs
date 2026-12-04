@@ -22831,11 +22831,11 @@ function buildServer(opts) {
       hub.shutdown();
       wss.close();
     },
-    close: () => {
+    close: (done) => {
       clearInterval(timer);
       hub.shutdown();
       wss.close();
-      server.close();
+      server.close(() => done?.());
     }
   };
 }
