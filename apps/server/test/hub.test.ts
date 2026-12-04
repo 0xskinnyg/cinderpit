@@ -353,6 +353,54 @@ describe("Hub", () => {
       expect(a.last()).toMatchObject({ type: "error", code: "bets_locked" });
       expect(b.of("bets")).toHaveLength(n);
     });
+
+    it("takes two players from lobby through bets to a finished match, then drops the room", () => {
+      const { hub, client, a, b, aid, bid } = lobby();
+      const code = a.of("lobby")[0]!.code;
+      hub.advance(0);
+      a.say({ type: "bet", amountLamports: "500000000" });
+      b.say({ type: "bet", amountLamports: "1000000000" });
+      a.say({ type: "ready" });
+
+      for (const s of [a, b]) {
+        const types = s.sent.map((m) => m.type);
+        expect(types).toContain("start");
+        expect(types.lastIndexOf("bets")).toBeLessThan(types.indexOf("start"));
+        expect(s.of("bets").at(-1)).toMatchObject({
+          entries: [{ playerId: aid, color: 0 }, { playerId: bid, color: 1 }],
+          poolLamports: "1500000000",
+        });
+        expect(s.of("start")[0]!.players.filter((p) => p.bot)).toEqual([]);
+      }
+      expect(a.of("bets").at(-1)).toEqual(b.of("bets").at(-1));
+
+      const betCounts = [a.of("bets").length, b.of("bets").length];
+      b.say({ type: "bet", amountLamports: "100000000" });
+      expect(b.last()).toMatchObject({ type: "error", code: "bets_locked" });
+      expect([a.of("bets").length, b.of("bets").length]).toEqual(betCounts);
+
+      // ann keeps walking out into the lava every round; bob stands still, so bob (colour 1) takes the match.
+      let t = 0;
+      for (let i = 0; i < 6000 && a.of("end").length === 0; i++) {
+        if (i % 30 === 0) a.say({ type: "input", seq: i, move: { x: 1000, y: 0 } });
+        t += TICK_MS;
+        hub.advance(t);
+      }
+      hub.advance(t + TICK_MS);
+
+      const winner = b.of("start")[0]!.players.find((p) => p.name === "bob")!;
+      expect(winner.color).toBe(1);
+      for (const s of [a, b]) expect(s.of("end")).toEqual([{ type: "end", winner: winner.id }]);
+
+      expect(hub.roomCount).toBe(0);
+      for (const s of [a, b]) {
+        s.say({ type: "bet", amountLamports: "100000000" });
+        expect(s.last()).toMatchObject({ type: "error", code: "not_in_room" });
+      }
+      const late = client("cat");
+      late.say({ type: "join", code });
+      expect(late.last()).toMatchObject({ type: "error", code: "unknown_room" });
+    });
   });
 
   describe("reconnect", () => {
