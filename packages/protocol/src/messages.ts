@@ -44,6 +44,9 @@ const presetLamports = z.string().refine((v) => (BET_PRESET_LAMPORTS as readonly
 const lamportsStr = z.string().regex(/^(0|[1-9][0-9]{0,18})$/, "invalid lamports");
 export const BetEntry = z.object({ playerId: int, color: int, amountLamports: lamportsStr, shareBps: int.min(0).max(10000) }).strict();
 
+/** Largest `betMs` a lobby message may carry (10 minutes). */
+export const MAX_BET_MS = 600_000;
+
 export const ClientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("hello"), name: z.string().min(1).max(32), token: z.string().max(128).optional() }).strict(),
   z.object({ type: z.literal("create") }).strict(),
@@ -66,7 +69,10 @@ export const ClientMessage = z.discriminatedUnion("type", [
 
 export const ServerMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("welcome"), id: int, token: z.string().max(128) }).strict(),
-  z.object({ type: z.literal("lobby"), code: z.string().max(16), players: z.array(PlayerInfo).max(16), host: int, bots: int.min(0).max(3) }).strict(),
+  z.object({ type: z.literal("lobby"), code: z.string().max(16), players: z.array(PlayerInfo).max(16), host: int, bots: int.min(0).max(3),
+    // Time left in a quick-play betting window; absent in private rooms.
+    betMs: int.min(0).max(MAX_BET_MS).optional(),
+  }).strict(),
   z.object({ type: z.literal("bets"), entries: z.array(BetEntry).max(16), poolLamports: lamportsStr }).strict(),
   z.object({ type: z.literal("start"), seed: int, cfg: z.record(num), players: z.array(PlayerInfo).max(16) }).strict(),
   z.object({

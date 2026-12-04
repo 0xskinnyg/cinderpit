@@ -7639,6 +7639,7 @@ const BET_PRESET_LAMPORTS = ["100000000", "500000000", "1000000000", "5000000000
 const presetLamports = stringType().refine((v) => BET_PRESET_LAMPORTS.includes(v), "not a bet preset");
 const lamportsStr = stringType().regex(/^(0|[1-9][0-9]{0,18})$/, "invalid lamports");
 const BetEntry = objectType({ playerId: int, color: int, amountLamports: lamportsStr, shareBps: int.min(0).max(1e4) }).strict();
+const MAX_BET_MS = 6e5;
 const ClientMessage = discriminatedUnionType("type", [
   objectType({ type: literalType("hello"), name: stringType().min(1).max(32), token: stringType().max(128).optional() }).strict(),
   objectType({ type: literalType("create") }).strict(),
@@ -7661,7 +7662,15 @@ const ClientMessage = discriminatedUnionType("type", [
 ]);
 const ServerMessage = discriminatedUnionType("type", [
   objectType({ type: literalType("welcome"), id: int, token: stringType().max(128) }).strict(),
-  objectType({ type: literalType("lobby"), code: stringType().max(16), players: arrayType(PlayerInfo).max(16), host: int, bots: int.min(0).max(3) }).strict(),
+  objectType({
+    type: literalType("lobby"),
+    code: stringType().max(16),
+    players: arrayType(PlayerInfo).max(16),
+    host: int,
+    bots: int.min(0).max(3),
+    // Time left in a quick-play betting window; absent in private rooms.
+    betMs: int.min(0).max(MAX_BET_MS).optional()
+  }).strict(),
   objectType({ type: literalType("bets"), entries: arrayType(BetEntry).max(16), poolLamports: lamportsStr }).strict(),
   objectType({ type: literalType("start"), seed: int, cfg: recordType(num), players: arrayType(PlayerInfo).max(16) }).strict(),
   objectType({
