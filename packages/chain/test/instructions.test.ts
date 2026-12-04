@@ -12,7 +12,11 @@ import {
   decodeMatch,
   initializeConfigIx,
   joinMatchIx,
+  leaveMatchIx,
+  lockMatchIx,
   matchAddressFromId,
+  refundIx,
+  settleIx,
 } from "../src/index";
 import fx from "./fixtures/chain.json";
 
@@ -34,6 +38,10 @@ describe("fixtures", () => {
     expect(hex(DISCRIMINATORS.initializeConfig)).toBe(fx.instructions.initializeConfig.data.slice(0, 16));
     expect(hex(DISCRIMINATORS.createMatch)).toBe(fx.instructions.createMatch.data.slice(0, 16));
     expect(hex(DISCRIMINATORS.joinMatch)).toBe(fx.instructions.joinMatch.data);
+    expect(hex(DISCRIMINATORS.lockMatch)).toBe(fx.instructions.lockMatch.data);
+    expect(hex(DISCRIMINATORS.leaveMatch)).toBe(fx.instructions.leaveMatch.data);
+    expect(hex(DISCRIMINATORS.refund)).toBe(fx.instructions.refund.data);
+    expect(hex(DISCRIMINATORS.settle)).toBe(fx.instructions.settle.data.slice(0, 16));
   });
 });
 
@@ -63,6 +71,65 @@ describe("instruction builders match the program byte for byte", () => {
     expect(hex(ix.data)).toBe(f.data);
     expect(keys(ix)).toEqual(f.keys);
     expect(ix.keys[2]?.pubkey.equals(SystemProgram.programId)).toBe(true);
+  });
+  it("lockMatch", () => {
+    const f = fx.instructions.lockMatch;
+    const ix = lockMatchIx(program, { authority: pk(f.authority), matchId: unhex(f.matchId) });
+    expect(ix.programId.toBase58()).toBe(fx.programId);
+    expect(hex(ix.data)).toBe(f.data);
+    expect(keys(ix)).toEqual(f.keys);
+  });
+  it("leaveMatch", () => {
+    const f = fx.instructions.leaveMatch;
+    const ix = leaveMatchIx(program, { player: pk(f.player), matchId: unhex(f.matchId) });
+    expect(ix.programId.toBase58()).toBe(fx.programId);
+    expect(hex(ix.data)).toBe(f.data);
+    expect(keys(ix)).toEqual(f.keys);
+  });
+  it("refund", () => {
+    const f = fx.instructions.refund;
+    const ix = refundIx(program, { matchId: unhex(f.matchId), creator: pk(f.creator), players: f.players.map(pk) });
+    expect(ix.programId.toBase58()).toBe(fx.programId);
+    expect(hex(ix.data)).toBe(f.data);
+    expect(keys(ix)).toEqual(f.keys);
+  });
+  it("refund keeps the player order it is given", () => {
+    const f = fx.instructions.refund;
+    const players = f.players.map(pk).reverse();
+    const ix = refundIx(program, { matchId: unhex(f.matchId), creator: pk(f.creator), players });
+    expect(ix.keys.slice(2).map((k) => k.pubkey.toBase58())).toEqual([...f.players].reverse());
+  });
+  it("settle", () => {
+    const f = fx.instructions.settle;
+    const ix = settleIx(program, {
+      authority: pk(f.authority),
+      matchId: unhex(f.matchId),
+      winner: pk(f.winner),
+      treasury: pk(f.treasury),
+      creator: pk(f.creator),
+      resultHash: unhex(f.resultHash),
+    });
+    expect(ix.programId.toBase58()).toBe(fx.programId);
+    expect(hex(ix.data)).toBe(f.data);
+    expect(keys(ix)).toEqual(f.keys);
+  });
+  it("rejects a matchId that is not 16 bytes", () => {
+    const k = pk(fx.instructions.settle.authority);
+    for (const length of [15, 17]) {
+      const matchId = new Uint8Array(length);
+      expect(() => lockMatchIx(program, { authority: k, matchId })).toThrow(RangeError);
+      expect(() => leaveMatchIx(program, { player: k, matchId })).toThrow(RangeError);
+      expect(() => refundIx(program, { matchId, creator: k, players: [] })).toThrow(RangeError);
+      const a = { authority: k, matchId, winner: k, treasury: k, creator: k, resultHash: new Uint8Array(32) };
+      expect(() => settleIx(program, a)).toThrow(RangeError);
+    }
+  });
+  it("rejects a resultHash that is not 32 bytes", () => {
+    const k = pk(fx.instructions.settle.authority);
+    const base = { authority: k, matchId: new Uint8Array(16), winner: k, treasury: k, creator: k };
+    for (const length of [0, 31, 33]) {
+      expect(() => settleIx(program, { ...base, resultHash: new Uint8Array(length) })).toThrow("resultHash");
+    }
   });
   it("rejects out-of-range arguments", () => {
     const creator = pk(fx.instructions.createMatch.creator);
