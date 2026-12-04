@@ -309,7 +309,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   Refresh `activity` only for a successfully decoded message that is not `ping`. Oversized and undecodable messages must not refresh it either.
   `apps/server/test/limits.test.ts:134` currently expects a ping to reset the clock. Change that test: a lobby receiving only pings closes after `idleLobbyMs`, a real lobby action such as `setBots` or `bet` resets the clock, and a garbage message does not.
   Done when those tests pass, `pnpm build:api` has been run with `api/ws.mjs` committed, and `pnpm typecheck && pnpm test && pnpm build` passes.
-- [ ] IMP-13 Stop a rejected bet, purchase or mode choice from throwing the player out to the menu
+- [x] IMP-13 Stop a rejected bet, purchase or mode choice from throwing the player out to the menu
   Evidence: `apps/web/src/onlineFlow.ts` treats every error code outside `NON_FATAL_ERRORS` (`not_host`, `too_few_players`, `already_started`, `bets_locked`) as fatal and goes to the menu.
   The server also sends recoverable codes for refused actions while keeping the player seated:
   - `Room.bet` sends `bad_bet` and `insufficient_balance`.
