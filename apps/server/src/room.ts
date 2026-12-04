@@ -1,6 +1,6 @@
 import { botInput, createBrain, createGame, mapConfig, hasItem, shopBuy, setMode, shopSeconds, snapshot, step, SPELLS } from "@cinderpit/sim";
 import type { Brain, Game, Input, MatchRecord, PlayerSpec, Snapshot, SpellId, SpellMode } from "@cinderpit/sim";
-import { BET_PRESET_LAMPORTS } from "@cinderpit/protocol";
+import { BET_PRESET_LAMPORTS, MAX_BET_MS } from "@cinderpit/protocol";
 import type { ServerMessage } from "@cinderpit/protocol";
 import { computePayouts } from "@cinderpit/chain";
 import type { PayoutResult } from "@cinderpit/chain";
@@ -58,6 +58,8 @@ export class Room {
   private hostId = -1;
   /** Bots the host asked for; only these fill seats at start. */
   private botCount = 0;
+  /** Time left in a quick-play betting window, sent with each lobby message. The caller keeps it current. */
+  private betMs: number | undefined;
   private brains = new Map<number, Brain>();
   private outbox = new Map<number, ServerMessage[]>();
   private lastMs: number | null = null;
@@ -87,6 +89,11 @@ export class Room {
   get bots(): number { return this.botCount; }
   get playerIds(): number[] { return this.members.map((m) => m.id); }
 
+  /** Sets the remaining betting time without broadcasting. Rounded up and clamped to what the wire accepts. */
+  setBetMs(ms: number): void {
+    this.betMs = Math.max(0, Math.min(MAX_BET_MS, Math.ceil(ms)));
+  }
+
   private send(id: number, m: ServerMessage): void {
     const l = this.outbox.get(id);
     if (l) l.push(m); else this.outbox.set(id, [m]);
@@ -97,7 +104,7 @@ export class Room {
   }
 
   private broadcastLobby(): void {
-    const msg: ServerMessage = { type: "lobby", code: this.code, players: this.infos(), host: this.hostId, bots: this.botCount };
+    const msg: ServerMessage = { type: "lobby", code: this.code, players: this.infos(), host: this.hostId, bots: this.botCount, ...(this.betMs !== undefined ? { betMs: this.betMs } : {}) };
     for (const m of this.members) this.send(m.id, msg);
   }
 

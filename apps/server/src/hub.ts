@@ -131,7 +131,10 @@ export class Hub {
     for (const g of this.matchmaker.poll(nowMs)) this.openQuickplayRoom(g.playerIds);
     for (const [code, room] of this.rooms) {
       const startAt = this.quickplayStarts.get(room);
-      if (startAt !== undefined && nowMs >= startAt) this.startQuickplayRoom(room);
+      if (startAt !== undefined) {
+        room.setBetMs(startAt - nowMs);
+        if (nowMs >= startAt) this.startQuickplayRoom(room);
+      }
       this.deliver(room.advance(nowMs));
       if (room.record !== null) {
         this.emit({ type: "match_ended", code });
@@ -392,8 +395,10 @@ export class Hub {
       for (const s of members) this.fail(s, "server_full", "no free rooms");
       return;
     }
+    const betMs = this.opts.quickplayBetMs ?? DEFAULT_QUICKPLAY_BET_MS;
+    room.setBetMs(betMs); // before seating, so the first lobby message carries it
     for (const s of members) this.seat(room, s);
-    this.quickplayStarts.set(room, this.lastNow + (this.opts.quickplayBetMs ?? DEFAULT_QUICKPLAY_BET_MS));
+    this.quickplayStarts.set(room, this.lastNow + betMs);
   }
 
   /** Fills the empty seats with bots and starts. The current host is used: the first one may have left. */

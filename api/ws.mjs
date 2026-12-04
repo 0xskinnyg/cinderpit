@@ -21788,6 +21788,8 @@ class Room {
   hostId = -1;
   /** Bots the host asked for; only these fill seats at start. */
   botCount = 0;
+  /** Time left in a quick-play betting window, sent with each lobby message. The caller keeps it current. */
+  betMs;
   brains = /* @__PURE__ */ new Map();
   outbox = /* @__PURE__ */ new Map();
   lastMs = null;
@@ -21823,6 +21825,10 @@ class Room {
   get playerIds() {
     return this.members.map((m) => m.id);
   }
+  /** Sets the remaining betting time without broadcasting. Rounded up and clamped to what the wire accepts. */
+  setBetMs(ms) {
+    this.betMs = Math.max(0, Math.min(MAX_BET_MS, Math.ceil(ms)));
+  }
   send(id, m) {
     const l = this.outbox.get(id);
     if (l) l.push(m);
@@ -21832,7 +21838,7 @@ class Room {
     return this.members.map((m) => ({ id: m.id, name: m.name, color: m.color }));
   }
   broadcastLobby() {
-    const msg = { type: "lobby", code: this.code, players: this.infos(), host: this.hostId, bots: this.botCount };
+    const msg = { type: "lobby", code: this.code, players: this.infos(), host: this.hostId, bots: this.botCount, ...this.betMs !== void 0 ? { betMs: this.betMs } : {} };
     for (const m of this.members) this.send(m.id, msg);
   }
   /** Add a player before the match starts. The first joiner is the host. */
@@ -22317,7 +22323,10 @@ class Hub {
     for (const g of this.matchmaker.poll(nowMs)) this.openQuickplayRoom(g.playerIds);
     for (const [code, room] of this.rooms) {
       const startAt = this.quickplayStarts.get(room);
-      if (startAt !== void 0 && nowMs >= startAt) this.startQuickplayRoom(room);
+      if (startAt !== void 0) {
+        room.setBetMs(startAt - nowMs);
+        if (nowMs >= startAt) this.startQuickplayRoom(room);
+      }
       this.deliver(room.advance(nowMs));
       if (room.record !== null) {
         this.emit({ type: "match_ended", code });
@@ -22561,8 +22570,10 @@ class Hub {
       for (const s of members) this.fail(s, "server_full", "no free rooms");
       return;
     }
+    const betMs = this.opts.quickplayBetMs ?? DEFAULT_QUICKPLAY_BET_MS;
+    room.setBetMs(betMs);
     for (const s of members) this.seat(room, s);
-    this.quickplayStarts.set(room, this.lastNow + (this.opts.quickplayBetMs ?? DEFAULT_QUICKPLAY_BET_MS));
+    this.quickplayStarts.set(room, this.lastNow + betMs);
   }
   /** Fills the empty seats with bots and starts. The current host is used: the first one may have left. */
   startQuickplayRoom(room) {
