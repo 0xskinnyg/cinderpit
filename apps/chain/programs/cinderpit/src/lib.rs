@@ -31,4 +31,8 @@ pub mod cinderpit {
     pub fn settle(ctx: Context<Settle>, winner: Pubkey, result_hash: [u8; 32]) -> Result<()> {
         settle::settle_handler(ctx, winner, result_hash)
     }
+
+    pub fn refund(ctx: Context<Refund>) -> Result<()> {
+        refund::refund_handler(ctx)
+    }
 }

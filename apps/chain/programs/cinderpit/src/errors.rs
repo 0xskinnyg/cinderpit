@@ -32,4 +32,10 @@ pub enum CinderpitError {
     NotEnoughPlayers,
     #[msg("settle deadline has passed")]
     DeadlinePassed,
+    #[msg("match is not open or locked")]
+    NotRefundable,
+    #[msg("settle deadline has not passed")]
+    DeadlineNotPassed,
+    #[msg("player accounts do not match the match players")]
+    WrongPlayerAccounts,
 }

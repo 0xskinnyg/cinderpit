@@ -46,7 +46,7 @@ fn pot_and_fee(stake: u64, players: usize, fee_bps: u16) -> Option<(u64, u64)> {
     Some((pot, u64::try_from(fee).ok()?))
 }
 
-fn move_lamports(from: &AccountInfo, to: &AccountInfo, amount: u64) -> Result<()> {
+pub(crate) fn move_lamports(from: &AccountInfo, to: &AccountInfo, amount: u64) -> Result<()> {
     let left = from.lamports().checked_sub(amount).ok_or(CinderpitError::Overflow)?;
     **from.try_borrow_mut_lamports()? = left;
     let total = to.lamports().checked_add(amount).ok_or(CinderpitError::Overflow)?;
