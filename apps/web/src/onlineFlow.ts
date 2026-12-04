@@ -58,7 +58,11 @@ export interface FlowResult {
 export const ROOM_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ";
 export const ROOM_CODE_LENGTH = 5;
 /** Server errors that leave the session intact; every other error code is fatal. */
-export const NON_FATAL_ERRORS: ReadonlySet<string> = new Set(["not_host", "too_few_players", "already_started", "bets_locked"]);
+export const NON_FATAL_ERRORS: ReadonlySet<string> = new Set([
+  "not_host", "too_few_players", "already_started", "bets_locked",
+  // Refused bets, purchases and mode choices: the player stays seated.
+  "bad_bet", "insufficient_balance", "not_shop", "unknown_item", "already_owned", "not_enough_gold", "no_warlock", "bad_mode",
+]);
 
 const validCode = (c: string): boolean =>
   c.length === ROOM_CODE_LENGTH && [...c].every((ch) => ROOM_CODE_ALPHABET.includes(ch));

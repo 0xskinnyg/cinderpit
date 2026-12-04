@@ -108,6 +108,30 @@ describe("onlineFlow", () => {
     expect(r.flow).toEqual(c.flow);
     expect(r.close).toBe(false);
   });
+  describe("refused actions", () => {
+    const welcome = msg({ type: "welcome", id: 1, token: "t" });
+    const inLobby = run(initialFlow(), { type: "action", action: "quickplay" }, welcome, msg(lobby(1))).flow;
+    const inPlay = run({ ...inLobby }, msg(start), { type: "action", action: "countdownDone" }).flow;
+    const inShop = reduce(inPlay, msg({ type: "shop", gold: 20, items: [], secondsLeft: 30 })).flow;
+    const states: [string, Flow][] = [["lobby", inLobby], ["playing", inPlay], ["shop", inShop]];
+
+    it.each(["bad_bet", "insufficient_balance", "not_shop", "unknown_item", "already_owned", "not_enough_gold", "no_warlock", "bad_mode"])(
+      "%s leaves the lobby, playing and shop states intact", (code) => {
+        for (const [kind, flow] of states) {
+          expect(flow.state.kind).toBe(kind);
+          const r = reduce(flow, msg({ type: "error", code, message: "x" }));
+          expect(r).toEqual({ flow, send: [], connect: false, close: false });
+        }
+      });
+
+    it("an unknown code such as room_closed still returns to the menu", () => {
+      for (const [, flow] of states) {
+        const r = reduce(flow, msg({ type: "error", code: "room_closed", message: "x" }));
+        expect(r.flow.state).toEqual({ kind: "menu", error: "room_closed" });
+        expect(r.close).toBe(true);
+      }
+    });
+  });
   it("leave closes and returns to menu", () => {
     const c = run(initialFlow(), { type: "action", action: "quickplay" });
     const r = reduce(c.flow, { type: "action", action: "leave" });
