@@ -22237,6 +22237,7 @@ function byteLength(text) {
   }
   return n;
 }
+const DEFAULT_QUICKPLAY_BET_MS = 1e4;
 const TOKEN_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 const TOKEN_LENGTH = 24;
 const CODE_ATTEMPTS = 50;
@@ -22261,6 +22262,8 @@ class Hub {
   activity = /* @__PURE__ */ new Map();
   /** When a room last lost its final connected human. */
   emptySince = /* @__PURE__ */ new Map();
+  /** Start time of each quick-play room still in its betting window. */
+  quickplayStarts = /* @__PURE__ */ new Map();
   emit(e) {
     this.opts.onEvent?.(e);
   }
@@ -22304,6 +22307,8 @@ class Hub {
     this.lastNow = nowMs;
     for (const g of this.matchmaker.poll(nowMs)) this.openQuickplayRoom(g.playerIds);
     for (const [code, room] of this.rooms) {
+      const startAt = this.quickplayStarts.get(room);
+      if (startAt !== void 0 && nowMs >= startAt) this.startQuickplayRoom(room);
       this.deliver(room.advance(nowMs));
       if (room.record !== null) {
         this.emit({ type: "match_ended", code });
@@ -22428,7 +22433,7 @@ class Hub {
         if (s.room || s.queued) return this.fail(s, "already_in_room", "already in a room or queue");
         const room = this.rooms.get(m.code.toUpperCase());
         if (!room) return this.fail(s, "unknown_room", "no room with that code");
-        if (!this.seat(room, s)) this.fail(s, "room_unavailable", "room is full or already started");
+        if (this.quickplayStarts.has(room) || !this.seat(room, s)) this.fail(s, "room_unavailable", "room is full or already started");
         return;
       }
       case "quickplay": {
@@ -22439,12 +22444,14 @@ class Hub {
       }
       case "setBots": {
         if (!s.room) return this.fail(s, "not_in_room", "not in a room");
+        if (this.quickplayStarts.has(s.room)) return this.refuseQuickplayControl(s);
         s.room.setBots(s.id, m.count);
         this.deliver(s.room.drain());
         return;
       }
       case "ready": {
         if (!s.room) return this.fail(s, "not_in_room", "not in a room");
+        if (this.quickplayStarts.has(s.room)) return this.refuseQuickplayControl(s);
         s.room.start(s.id);
         this.deliver(s.room.drain());
         return;
@@ -22531,6 +22538,11 @@ class Hub {
     this.deliver(room.drain());
     return true;
   }
+  /** No player controls a quick-play start. `not_host` is a code the web client treats as non-fatal. */
+  refuseQuickplayControl(s) {
+    this.fail(s, "not_host", "quick play starts on its own");
+  }
+  /** Seats the group in a lobby; `advance` starts the match when the betting window closes. */
   openQuickplayRoom(ids) {
     const members = ids.map((id) => this.sessions.get(id)).filter((x) => x !== void 0);
     if (members.length === 0) return;
@@ -22541,14 +22553,19 @@ class Hub {
       return;
     }
     for (const s of members) this.seat(room, s);
-    room.setBots(members[0].id, room.seats - room.playerIds.length);
-    room.start(members[0].id);
-    this.deliver(room.drain());
+    this.quickplayStarts.set(room, this.lastNow + (this.opts.quickplayBetMs ?? DEFAULT_QUICKPLAY_BET_MS));
+  }
+  /** Fills the empty seats with bots and starts. The current host is used: the first one may have left. */
+  startQuickplayRoom(room) {
+    this.quickplayStarts.delete(room);
+    room.setBots(room.host, room.seats - room.playerIds.length);
+    room.start(room.host);
   }
   dropRoom(code, room) {
     this.rooms.delete(code);
     this.activity.delete(room);
     this.emptySince.delete(room);
+    this.quickplayStarts.delete(room);
     for (const [t, seat] of this.seats) if (seat.room === room) this.seats.delete(t);
     for (const s of this.sessions.values()) if (s.room === room) s.room = null;
   }
