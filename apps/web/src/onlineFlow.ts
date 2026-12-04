@@ -123,15 +123,31 @@ function onAction(f: Flow, a: Extract<FlowEvent, { type: "action" }>["action"]):
   }
 }
 
+/**
+ * The first welcome, or one after a reconnect. The server only keeps seats in started matches, so
+ * before a match the player has to ask again, and during one a new id means the seat is gone.
+ */
+function onWelcome(f: Flow, id: number): FlowResult {
+  const s = f.state;
+  const next = { ...f, playerId: id };
+  switch (s.kind) {
+    case "connecting": return res({ ...next, pending: null }, { send: [intentMessage(s.intent)] });
+    case "lobby": {
+      if (s.betMs !== undefined) return res({ ...next, state: { kind: "connecting", intent: { type: "quickplay" } } }, { send: [{ type: "quickplay" }] });
+      // Stay in the lobby so the `lobby` reply is accepted; a failed join arrives as a fatal error.
+      return res({ ...next, state: { ...s, bets: NO_BETS } }, { send: [{ type: "join", code: s.code }] });
+    }
+    case "countdown": case "playing": case "shop":
+      return f.playerId !== null && f.playerId !== id ? toMenu(f, "seat_lost") : res(next);
+    default: return res(next);
+  }
+}
+
 function onMessage(f: Flow, msg: ServerMessage): FlowResult {
   const s = f.state;
   if (s.kind === "menu") return res(f);
   switch (msg.type) {
-    case "welcome": {
-      const next = { ...f, playerId: msg.id };
-      if (s.kind === "connecting" && f.pending) return res({ ...next, pending: null }, { send: [intentMessage(f.pending)] });
-      return res(next); // reconnect welcome: keep state
-    }
+    case "welcome": return onWelcome(f, msg.id);
     case "lobby": {
       if (s.kind !== "connecting" && s.kind !== "lobby") return res(f);
       // `betMs` marks a quick-play lobby: the server starts it, so nobody gets the host controls.
