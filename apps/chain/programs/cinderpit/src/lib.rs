@@ -24,6 +24,10 @@ pub mod cinderpit {
         join_match::join_match_handler(ctx)
     }
 
+    pub fn leave_match(ctx: Context<LeaveMatch>) -> Result<()> {
+        leave_match::leave_match_handler(ctx)
+    }
+
     pub fn lock_match(ctx: Context<LockMatch>) -> Result<()> {
         lock_match::lock_match_handler(ctx)
     }

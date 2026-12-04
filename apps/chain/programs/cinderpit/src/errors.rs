@@ -38,4 +38,6 @@ pub enum CinderpitError {
     DeadlineNotPassed,
     #[msg("player accounts do not match the match players")]
     WrongPlayerAccounts,
+    #[msg("signer has not joined the match")]
+    NotJoined,
 }
