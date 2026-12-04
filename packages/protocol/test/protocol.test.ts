@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BET_PRESET_LAMPORTS, BET_PRESETS_SOL, decode, encode, MAX_MESSAGE_BYTES, type Message } from "../src/index";
+import { BET_PRESET_LAMPORTS, BET_PRESETS_SOL, decode, encode, MAX_MESSAGE_BYTES, MAX_BET_MS, type Message } from "../src/index";
 
 const players = [{ id: 1, name: "a" }, { id: 2, name: "b", bot: true }];
 const samples: Message[] = [
@@ -81,6 +81,12 @@ describe("protocol codec", () => {
     expect(decode('{"type":"setBots","count":1,"x":1}').ok).toBe(false);
     expect(decode('{"type":"lobby","code":"A","players":[],"host":1,"bots":4}').ok).toBe(false);
     expect(decode('{"type":"lobby","code":"A","players":[],"host":1}').ok).toBe(false);
+  });
+
+  it("accepts a lobby betMs from 0 to the maximum and rejects anything else", () => {
+    const lobby = (betMs: string) => decode(`{"type":"lobby","code":"A","players":[],"host":1,"bots":0,"betMs":${betMs}}`).ok;
+    for (const ok of ["0", "10000", String(MAX_BET_MS)]) expect(lobby(ok)).toBe(true);
+    for (const bad of ["-1", "1.5", String(MAX_BET_MS + 1), "null", '"5"']) expect(lobby(bad)).toBe(false);
   });
 
   it("rejects bad mode messages", () => {

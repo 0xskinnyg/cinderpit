@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createGame } from "@cinderpit/sim";
-import { ServerMessage } from "@cinderpit/protocol";
+import { MAX_BET_MS, ServerMessage } from "@cinderpit/protocol";
 import { Room, MAX_CATCHUP_TICKS, TICK_MS } from "../src/room.js";
 
 function run(seed: number): string {
@@ -661,5 +661,20 @@ describe("Room map", () => {
     const client = createGame([{ name: "a" }, { name: "b" }, { name: "c" }, { name: "d" }], { ...m.cfg, seed: m.seed });
     expect(client.pillars).toEqual(r.game!.pillars);
     expect(client.terrain).toEqual(r.game!.terrain);
+  });
+});
+
+describe("Room betting time", () => {
+  it("rounds up and clamps betMs to what the wire accepts", () => {
+    const sent = (ms: number) => {
+      const room = new Room({ seed: 1 });
+      room.setBetMs(ms);
+      room.join(1, "ann");
+      const lobby = room.drain().get(1)!.find((m) => m.type === "lobby")!;
+      return lobby.type === "lobby" ? lobby.betMs : undefined;
+    };
+    expect(sent(1.2)).toBe(2);
+    expect(sent(-5)).toBe(0);
+    expect(sent(MAX_BET_MS + 1)).toBe(MAX_BET_MS);
   });
 });

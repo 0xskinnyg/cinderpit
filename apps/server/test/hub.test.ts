@@ -284,6 +284,24 @@ describe("Hub", () => {
       expect(a.of("snap").length).toBeGreaterThan(0);
     });
 
+    it("tells the lobby how long is left to bet, also on a later rebroadcast", () => {
+      const { hub, a, b } = grouped();
+      for (const s of [a, b]) for (const l of s.of("lobby")) expect(l.betMs).toBe(10_000);
+      hub.advance(12_000);
+      a.conn.close();
+      expect(b.of("lobby").at(-1)!.betMs).toBe(6000);
+    });
+
+    it("sends no betMs to a private room", () => {
+      const { hub, client } = setup();
+      const a = client("ann");
+      a.say({ type: "create" });
+      hub.advance(1000);
+      client("bob").say({ type: "join", code: a.of("lobby")[0]!.code });
+      expect(a.of("lobby")).toHaveLength(2);
+      for (const l of a.of("lobby")) expect(l).not.toHaveProperty("betMs");
+    });
+
     it("takes the window length from the options", () => {
       const { hub, a } = grouped(500);
       hub.advance(8499);
