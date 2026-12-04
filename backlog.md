@@ -330,7 +330,7 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
   - In countdown, playing or shop, a `welcome` whose id differs from the previous `playerId` means the seat was not resumed, so return to the menu with a `seat_lost` error. The same id keeps the state.
   Make sure the lobby message that follows a rejoin is accepted, and that any new error text reads clearly on screen.
   Done when tests in `apps/web/test/onlineFlow.test.ts` cover each of these cases, including the same-id resume, and `pnpm typecheck && pnpm test && pnpm build` passes.
-- [ ] IMP-15 Record the local chain e2e run as an owner check
+- [x] IMP-15 Record the local chain e2e run as an owner check
   This replaces IMP-9. `docs/OWNER_CHECKS.md` has no entry for the e2e run. Add a "local chain e2e" section with:
   - The prerequisites: `solana-test-validator` and the Rust/Anchor toolchain, localnet only.
   - The exact command from the repo root, `pnpm e2e:local`. `apps/chain/package.json` defines no `e2e` script.
