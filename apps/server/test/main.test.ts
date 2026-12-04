@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { request } from "node:http";
+import { WebSocket } from "ws";
 import { parseConfig } from "../src/config.js";
 import { fsReader, startServer } from "../src/main.js";
 import type { Running } from "../src/main.js";
@@ -58,6 +59,20 @@ describe("tick timing", () => {
     await new Promise((r) => setTimeout(r, 120));
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((ms) => ms === 5)).toBe(true);
+  });
+});
+
+describe("close", () => {
+  it("tells connected players and then reports completion", async () => {
+    const server = await startServer({ config: parseConfig({ PORT: "0" }), distDir: tmpdir(), logger: { log: () => {} } });
+    const ws = new WebSocket(`ws://127.0.0.1:${server.port()}`);
+    const seen: string[] = [];
+    ws.on("message", (d) => seen.push(d.toString()));
+    const closed = new Promise((r) => ws.on("close", r));
+    await new Promise((r) => ws.on("open", r));
+    await new Promise<void>((r) => server.close(r));
+    await closed;
+    expect(seen.join()).toContain("shutting_down");
   });
 });
 

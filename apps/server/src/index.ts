@@ -12,3 +12,4 @@ export * from "./static.js";
 export * from "./metrics.js";
 export * from "./log.js";
 export * from "./loadStats.js";
+export * from "./signals.js";

@@ -64,7 +64,8 @@ export interface Running {
   hub: Hub;
   metrics: Metrics;
   port(): number;
-  close(): void;
+  /** Stops everything. `done` is called once the HTTP server has no connections left. */
+  close(done?: () => void): void;
 }
 
 /** Everything a server is, without listening on a port: a host that listens for it (Vercel Functions) takes `server` as it is. */
@@ -138,11 +139,11 @@ export function buildServer(opts: StartOptions): Built {
       hub.shutdown();
       wss.close();
     },
-    close: () => {
+    close: (done) => {
       clearInterval(timer);
       hub.shutdown();
       wss.close();
-      server.close();
+      server.close(() => done?.());
     },
   };
 }
