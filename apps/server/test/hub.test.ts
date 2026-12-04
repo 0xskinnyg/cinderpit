@@ -285,6 +285,76 @@ describe("Hub", () => {
     expect(hub.roomCount).toBe(0);
   });
 
+  describe("bet", () => {
+    const lobby = () => {
+      const { hub, client } = setup();
+      const a = client("ann");
+      const b = client("bob");
+      a.say({ type: "create" });
+      b.say({ type: "join", code: a.of("lobby")[0]!.code });
+      return { hub, client, a, b, aid: a.of("welcome")[0]!.id, bid: b.of("welcome")[0]!.id };
+    };
+
+    it("sends both players the same bets, shares and pool", () => {
+      const { a, b, aid, bid } = lobby();
+      a.say({ type: "bet", amountLamports: "500000000" });
+      b.say({ type: "bet", amountLamports: "1000000000" });
+      const expected = {
+        type: "bets",
+        entries: [
+          { playerId: aid, color: 0, amountLamports: "500000000", shareBps: 3333 },
+          { playerId: bid, color: 1, amountLamports: "1000000000", shareBps: 6667 },
+        ],
+        poolLamports: "1500000000",
+      };
+      expect(a.of("bets").at(-1)).toEqual(expected);
+      expect(b.of("bets").at(-1)).toEqual(expected);
+    });
+
+    it("a second bet from the same player replaces the first", () => {
+      const { a, b, aid } = lobby();
+      a.say({ type: "bet", amountLamports: "500000000" });
+      a.say({ type: "bet", amountLamports: "100000000" });
+      for (const s of [a, b]) {
+        expect(s.of("bets").at(-1)).toMatchObject({
+          entries: [{ playerId: aid, amountLamports: "100000000", shareBps: 10000 }],
+          poolLamports: "100000000",
+        });
+      }
+    });
+
+    it("refuses a bet before hello or outside a room", () => {
+      const { client } = setup();
+      const x = client();
+      x.say({ type: "bet", amountLamports: "100000000" });
+      expect(x.last()).toMatchObject({ type: "error", code: "no_hello" });
+      x.say({ type: "hello", name: "x" });
+      x.say({ type: "bet", amountLamports: "100000000" });
+      expect(x.last()).toMatchObject({ type: "error", code: "not_in_room" });
+    });
+
+    it("a non-preset amount is refused by the decoder and leaves the pool unchanged", () => {
+      const { a, b } = lobby();
+      a.say({ type: "bet", amountLamports: "500000000" });
+      const n = b.of("bets").length;
+      a.say({ type: "bet", amountLamports: "123" });
+      expect(a.last()).toMatchObject({ type: "error", code: "invalid" });
+      expect(b.of("bets")).toHaveLength(n);
+      b.say({ type: "bet", amountLamports: "100000000" });
+      expect(b.of("bets").at(-1)!.poolLamports).toBe("600000000");
+    });
+
+    it("locks bets once the match starts and delivers the rejection", () => {
+      const { a, b } = lobby();
+      a.say({ type: "bet", amountLamports: "500000000" });
+      a.say({ type: "ready" });
+      const n = b.of("bets").length;
+      a.say({ type: "bet", amountLamports: "1000000000" });
+      expect(a.last()).toMatchObject({ type: "error", code: "bets_locked" });
+      expect(b.of("bets")).toHaveLength(n);
+    });
+  });
+
   describe("reconnect", () => {
     const match = () => {
       const { hub, client } = setup();
