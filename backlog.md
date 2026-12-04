@@ -270,6 +270,8 @@ Learn Solana from official docs as you go and write what you learn into `docs/SO
 - [ ] CIN-57 Add pixel font to improve UI
   Roboto: first piece merged. Still to do: A manual browser check that the pixel font looks right and nothing overflows in the menu, HUD and lobby. A person has to do it.
 - [ ] CIN-58 Use the images attached (in the JIRA ticket) - to improve the art overall (keep less pixels and details - Characters should be more identifiable amongst the terrain)
+- [ ] CIN-71 Fix blink
+  Blink spell is bugged. It says its not on cooldown but when i use it my character teleports without working the teleport on the server (only i see my character blinking and it doesnt enter on cooldown so i can nonstop blink though only i see it)
 - [x] IMP-4 Add the missing owner checks to docs/OWNER_CHECKS.md
   Roboto: settled by the audit without a person: the spec was too big for one reviewable change: it needed four checks in one edit, and the reviewer sent it back after 3 rounds. Two smaller tasks replace it.
   Roboto: it was not approved after 3 rounds. Last feedback: 1. In check 7 step 3, say that `Enter` on the result screen goes to the online entry menu (the Create Room / Quickplay screen). Say that `ESC` from there goes back to the main menu. Check that the `ESC` path really returns to the main menu (`leaveOnline`, `main.ts:159`). 2. Remove "Choosing Play Online again opens the online entry menu." Replace it with the `O` key where the main menu is reached. 3. Keep the other changes as they are. (branch roboto/imp-4-add-the-missing-owner-checks-to-docs-own-12020123)
