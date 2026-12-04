@@ -30,8 +30,8 @@ class FakeSocket implements HubSocket {
   last(): ServerMessage | undefined { return this.sent[this.sent.length - 1]; }
 }
 
-function setup(maxRooms = 4) {
-  const hub = new Hub({ maxRooms, rand: lcg(5) });
+function setup(maxRooms = 4, quickplayBetMs?: number) {
+  const hub = new Hub({ maxRooms, rand: lcg(5), ...(quickplayBetMs !== undefined ? { quickplayBetMs } : {}) });
   const client = (name?: string): FakeSocket => {
     const s = new FakeSocket();
     s.conn = hub.connect(s);
@@ -228,6 +228,9 @@ describe("Hub", () => {
     hub.advance(5000);
     expect(a.of("start")).toHaveLength(0);
     hub.advance(9000);
+    expect(a.of("lobby").at(-1)!.players).toHaveLength(2);
+    expect(a.of("start")).toHaveLength(0);
+    hub.advance(19000);
     const start = a.of("start")[0]!;
     expect(start.players).toHaveLength(4);
     expect(start.players.filter((p) => p.bot)).toHaveLength(2);
@@ -255,6 +258,101 @@ describe("Hub", () => {
     b.say({ type: "quickplay" });
     hub.advance(9000);
     expect(a.last()).toMatchObject({ type: "error", code: "server_full" });
+  });
+
+  describe("quickplay betting window", () => {
+    /** Two players queued at 0, grouped at 8000, so the default window closes at 18000. */
+    const grouped = (betMs?: number) => {
+      const { hub, client } = setup(4, betMs);
+      const a = client("ann");
+      const b = client("bob");
+      hub.advance(0);
+      a.say({ type: "quickplay" });
+      b.say({ type: "quickplay" });
+      hub.advance(8000);
+      return { hub, client, a, b, code: a.of("lobby")[0]!.code };
+    };
+
+    it("starts at the deadline and not before", () => {
+      const { hub, a, b } = grouped();
+      hub.advance(17_999);
+      for (const s of [a, b]) expect(s.of("start")).toHaveLength(0);
+      hub.advance(18_000);
+      for (const s of [a, b]) expect(s.of("start")).toHaveLength(1);
+      hub.advance(18_000 + TICK_MS * 2);
+      expect(a.of("start")).toHaveLength(1);
+      expect(a.of("snap").length).toBeGreaterThan(0);
+    });
+
+    it("takes the window length from the options", () => {
+      const { hub, a } = grouped(500);
+      hub.advance(8499);
+      expect(a.of("start")).toHaveLength(0);
+      hub.advance(8500);
+      expect(a.of("start")).toHaveLength(1);
+    });
+
+    it("refuses ready and setBots from the host and from others", () => {
+      const { hub, a, b } = grouped();
+      for (const s of [a, b]) {
+        for (const m of [{ type: "ready" }, { type: "setBots", count: 2 }] as const) {
+          const n = s.sent.length;
+          s.say(m);
+          expect(s.sent.slice(n)).toEqual([{ type: "error", code: "not_host", message: "quick play starts on its own" }]);
+        }
+      }
+      hub.advance(9000);
+      expect(a.of("start")).toHaveLength(0);
+      expect(a.of("lobby").at(-1)!.bots).toBe(0);
+    });
+
+    it("refuses join by code", () => {
+      const { client, a, code } = grouped();
+      const c = client("cat");
+      c.say({ type: "join", code });
+      expect(c.last()).toMatchObject({ type: "error", code: "room_unavailable" });
+      expect(a.of("lobby").at(-1)!.players).toHaveLength(2);
+    });
+
+    it("still starts when the host leaves during the window", () => {
+      const { hub, a, b } = grouped();
+      a.conn.close();
+      expect(b.of("lobby").at(-1)!.host).toBe(b.of("welcome")[0]!.id);
+      hub.advance(18_000);
+      expect(b.of("start")[0]!.players.filter((p) => p.bot)).toHaveLength(3);
+      expect(a.of("start")).toHaveLength(0);
+    });
+
+    it("drops the room without starting when everyone leaves", () => {
+      const { hub, a, b } = grouped();
+      a.conn.close();
+      b.conn.close();
+      expect(hub.roomCount).toBe(0);
+      hub.advance(18_000);
+      for (const s of [a, b]) expect(s.of("start")).toHaveLength(0);
+    });
+
+    it("takes two players through bets to a finished match, then drops the room", () => {
+      const { hub, a, b } = grouped();
+      a.say({ type: "bet", amountLamports: "500000000" });
+      b.say({ type: "bet", amountLamports: "1000000000" });
+      let t = 18_000;
+      hub.advance(t);
+      for (const s of [a, b]) {
+        const types = s.sent.map((m) => m.type);
+        expect(types).toContain("start");
+        expect(types.lastIndexOf("bets")).toBeLessThan(types.indexOf("start"));
+        expect(s.of("bets").at(-1)!.poolLamports).toBe("1500000000");
+        expect(s.of("start")[0]!.players.filter((p) => p.bot)).toHaveLength(2);
+      }
+      b.say({ type: "bet", amountLamports: "100000000" });
+      expect(b.last()).toMatchObject({ type: "error", code: "bets_locked" });
+
+      for (let i = 0; i < 30 * 60 * 40 && hub.roomCount > 0; i++) hub.advance((t += TICK_MS));
+      for (const s of [a, b]) expect(s.of("end")).toHaveLength(1);
+      expect(a.of("end")).toEqual(b.of("end"));
+      expect(hub.roomCount).toBe(0);
+    }, 30000);
   });
 
   it("drops a room once its match has ended", () => {

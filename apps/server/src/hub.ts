@@ -33,7 +33,11 @@ export interface HubOptions {
   rand: () => number;
   /** Abuse limits; any field left out takes its default from DEFAULT_LIMITS. */
   limits?: Partial<LimitsConfig>;
+  /** How long a quick-play group has to bet before its match starts. Default DEFAULT_QUICKPLAY_BET_MS. */
+  quickplayBetMs?: number;
 }
+
+export const DEFAULT_QUICKPLAY_BET_MS = 10_000;
 
 /** What the transport knows about a connecting client. */
 export interface ConnectInfo {
@@ -80,6 +84,8 @@ export class Hub {
   private activity = new Map<Room, number>();
   /** When a room last lost its final connected human. */
   private emptySince = new Map<Room, number>();
+  /** Start time of each quick-play room still in its betting window. */
+  private quickplayStarts = new Map<Room, number>();
 
   constructor(private readonly opts: HubOptions) {
     this.limits = { ...DEFAULT_LIMITS, ...opts.limits };
@@ -124,6 +130,8 @@ export class Hub {
     this.lastNow = nowMs;
     for (const g of this.matchmaker.poll(nowMs)) this.openQuickplayRoom(g.playerIds);
     for (const [code, room] of this.rooms) {
+      const startAt = this.quickplayStarts.get(room);
+      if (startAt !== undefined && nowMs >= startAt) this.startQuickplayRoom(room);
       this.deliver(room.advance(nowMs));
       if (room.record !== null) {
         this.emit({ type: "match_ended", code });
@@ -258,7 +266,7 @@ export class Hub {
         if (s.room || s.queued) return this.fail(s, "already_in_room", "already in a room or queue");
         const room = this.rooms.get(m.code.toUpperCase());
         if (!room) return this.fail(s, "unknown_room", "no room with that code");
-        if (!this.seat(room, s)) this.fail(s, "room_unavailable", "room is full or already started");
+        if (this.quickplayStarts.has(room) || !this.seat(room, s)) this.fail(s, "room_unavailable", "room is full or already started");
         return;
       }
       case "quickplay": {
@@ -269,12 +277,14 @@ export class Hub {
       }
       case "setBots": {
         if (!s.room) return this.fail(s, "not_in_room", "not in a room");
+        if (this.quickplayStarts.has(s.room)) return this.refuseQuickplayControl(s);
         s.room.setBots(s.id, m.count);
         this.deliver(s.room.drain());
         return;
       }
       case "ready": {
         if (!s.room) return this.fail(s, "not_in_room", "not in a room");
+        if (this.quickplayStarts.has(s.room)) return this.refuseQuickplayControl(s);
         s.room.start(s.id);
         this.deliver(s.room.drain());
         return;
@@ -367,6 +377,12 @@ export class Hub {
     return true;
   }
 
+  /** No player controls a quick-play start. `not_host` is a code the web client treats as non-fatal. */
+  private refuseQuickplayControl(s: Session): void {
+    this.fail(s, "not_host", "quick play starts on its own");
+  }
+
+  /** Seats the group in a lobby; `advance` starts the match when the betting window closes. */
   private openQuickplayRoom(ids: number[]): void {
     const members = ids.map((id) => this.sessions.get(id)).filter((x): x is Session => x !== undefined);
     if (members.length === 0) return;
@@ -377,15 +393,21 @@ export class Hub {
       return;
     }
     for (const s of members) this.seat(room, s);
-    room.setBots(members[0]!.id, room.seats - room.playerIds.length);
-    room.start(members[0]!.id);
-    this.deliver(room.drain());
+    this.quickplayStarts.set(room, this.lastNow + (this.opts.quickplayBetMs ?? DEFAULT_QUICKPLAY_BET_MS));
+  }
+
+  /** Fills the empty seats with bots and starts. The current host is used: the first one may have left. */
+  private startQuickplayRoom(room: Room): void {
+    this.quickplayStarts.delete(room);
+    room.setBots(room.host, room.seats - room.playerIds.length);
+    room.start(room.host);
   }
 
   private dropRoom(code: string, room: Room): void {
     this.rooms.delete(code);
     this.activity.delete(room);
     this.emptySince.delete(room);
+    this.quickplayStarts.delete(room);
     for (const [t, seat] of this.seats) if (seat.room === room) this.seats.delete(t);
     for (const s of this.sessions.values()) if (s.room === room) s.room = null;
   }
