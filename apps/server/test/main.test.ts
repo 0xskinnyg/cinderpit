@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -59,6 +59,41 @@ describe("tick timing", () => {
     await new Promise((r) => setTimeout(r, 120));
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((ms) => ms === 5)).toBe(true);
+  });
+});
+
+describe("frame size cap", () => {
+  it("answers too_large just over the limit, closes a huge frame with 1009 and frees the IP slot", async () => {
+    running = await startServer({
+      config: parseConfig({ PORT: "0", MAX_MSG_BYTES: "64", MAX_CONN_PER_IP: "1" }), distDir: tmpdir(), logger: { log: () => {} },
+    });
+    const { hub } = running;
+    const url = `ws://127.0.0.1:${running.port()}`;
+    const open = async () => {
+      const ws = new WebSocket(url);
+      await new Promise((ok, fail) => { ws.once("open", ok); ws.once("error", fail); });
+      return ws;
+    };
+    const reply = (ws: WebSocket, text: string) => {
+      const next = new Promise<string>((r) => ws.once("message", (d) => r(d.toString())));
+      ws.send(text);
+      return next;
+    };
+
+    const ws = await open();
+    expect(await reply(ws, "x".repeat(65))).toContain("too_large");
+    expect(await reply(ws, JSON.stringify({ type: "ping", t: 1 }))).toContain("pong");
+    expect(hub.playerCount).toBe(1);
+
+    const closed = new Promise<number>((r) => ws.once("close", r));
+    ws.send("x".repeat(1_000_000));
+    expect(await closed).toBe(1009);
+    await vi.waitFor(() => expect(hub.playerCount).toBe(0));
+
+    const again = await open();
+    expect(await reply(again, JSON.stringify({ type: "ping", t: 2 }))).toContain("pong");
+    expect(hub.playerCount).toBe(1);
+    again.close();
   });
 });
 

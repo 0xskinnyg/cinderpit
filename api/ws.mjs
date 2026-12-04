@@ -22761,6 +22761,7 @@ const forwardedIp = (req) => {
   const first = (Array.isArray(v) ? v[0] : v)?.split(",")[0]?.trim();
   return first || socketIp(req);
 };
+const FRAME_CAP_FACTOR = 4;
 function buildServer(opts) {
   const { config } = opts;
   const metrics = new Metrics();
@@ -22805,7 +22806,7 @@ function buildServer(opts) {
     res.writeHead(r.status, r.headers);
     res.end(r.body);
   });
-  const wss = new WebSocketServer({ server });
+  const wss = new WebSocketServer({ server, maxPayload: config.maxMsgBytes * FRAME_CAP_FACTOR });
   wss.on("connection", (ws, req) => {
     const origin = req.headers.origin;
     const conn = hub.connect(
