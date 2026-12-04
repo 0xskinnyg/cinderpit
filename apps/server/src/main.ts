@@ -43,6 +43,12 @@ export const forwardedIp: ClientIp = (req) => {
   return first || socketIp(req);
 };
 
+/**
+ * `ws` refuses (close code 1009) a message over this many times `maxMsgBytes` before buffering it. Kept above 1 so a slightly
+ * oversized message still reaches the Hub and gets `too_large`.
+ */
+const FRAME_CAP_FACTOR = 4;
+
 export interface StartOptions {
   config: ServerConfig;
   distDir: string;
@@ -115,7 +121,7 @@ export function buildServer(opts: StartOptions): Built {
     res.writeHead(r.status, r.headers);
     res.end(r.body);
   });
-  const wss = new WebSocketServer({ server });
+  const wss = new WebSocketServer({ server, maxPayload: config.maxMsgBytes * FRAME_CAP_FACTOR });
   wss.on("connection", (ws, req) => {
     const origin = req.headers.origin;
     const conn = hub.connect(
