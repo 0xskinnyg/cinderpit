@@ -75,6 +75,15 @@ describe("onlineFlow", () => {
     expect(r.flow.state).toEqual({ kind: "menu", error: "room_full" });
     expect(r.close).toBe(true);
   });
+  it("a quick play lobby gives nobody the host controls, not even the nominal host", () => {
+    const base = run(initialFlow(), { type: "action", action: "quickplay" }, msg({ type: "welcome", id: 1, token: "t" }),
+      msg({ ...lobby(1), betMs: 10_000 } as ServerMessage));
+    expect(base.flow.state).toMatchObject({ kind: "lobby", host: 1, isHost: false, betMs: 10_000 });
+    expect(reduce(base.flow, { type: "action", action: "start" }).send).toEqual([]);
+    expect(reduce(base.flow, { type: "setBots", count: 1 }).send).toEqual([]);
+    const later = reduce(base.flow, msg({ type: "bets", entries: [], poolLamports: "0" }));
+    expect(later.flow.state).toMatchObject({ betMs: 10_000 });
+  });
   it("non-host start sends nothing", () => {
     const base = run(initialFlow(), { type: "action", action: "quickplay" }, msg({ type: "welcome", id: 2, token: "t" }), msg(lobby(1)));
     expect(base.flow.state).toMatchObject({ kind: "lobby", isHost: false });

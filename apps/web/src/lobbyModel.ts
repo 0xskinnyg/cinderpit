@@ -17,6 +17,11 @@ export function botControls(isHost: boolean, humans: number, bots: number): { vi
   return { visible: isHost, canAdd: isHost && humans + bots < MAX_SEATS, canRemove: isHost && bots > 0 };
 }
 
+/** Whole seconds left to bet: `betMs` as received at `receivedAt`, seen at `now` (same clock, ms). Never below 0. */
+export function betSecondsLeft(betMs: number, receivedAt: number, now: number): number {
+  return Math.max(0, Math.ceil((betMs - (now - receivedAt)) / 1000));
+}
+
 /** Share of each bet in basis points (rounded down); the remainder goes to the largest bet so the total is exactly 10000. */
 export function sharesBps(amounts: readonly bigint[]): number[] {
   const total = amounts.reduce((a, b) => a + b, 0n);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { botControls, PRESETS, buildSlices, formatPercent, formatSol, sharesBps, sliceAt } from "../src/lobbyModel";
+import { betSecondsLeft, botControls, PRESETS, buildSlices, formatPercent, formatSol, sharesBps, sliceAt } from "../src/lobbyModel";
 
 const bet = (playerId: number, sol: string) => ({ playerId, color: playerId, amountLamports: (BigInt(sol) * 1_000_000_000n).toString() });
 
@@ -7,6 +7,13 @@ describe("lobbyModel", () => {
   it("presets match the protocol", () => {
     expect(PRESETS.map((p) => p.sol)).toEqual(["0.1", "0.5", "1", "5", "10", "25"]);
     expect(PRESETS[0]!.lamports).toBe("100000000");
+  });
+  it("counts the betting window down from arrival and never below 0", () => {
+    expect(betSecondsLeft(10_000, 500, 500)).toBe(10);
+    expect(betSecondsLeft(10_000, 500, 1501)).toBe(9);
+    expect(betSecondsLeft(10_000, 500, 10_499)).toBe(1);
+    expect(betSecondsLeft(10_000, 500, 10_500)).toBe(0);
+    expect(betSecondsLeft(10_000, 500, 60_000)).toBe(0);
   });
   it("empty pool has no slices and zero shares", () => {
     expect(buildSlices([])).toEqual([]);

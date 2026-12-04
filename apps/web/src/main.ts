@@ -16,7 +16,7 @@ import { showReconnectBanner, type FlowState } from "./onlineFlow.js";
 import { loadName, saveName } from "./playerName.js";
 import { LobbyScreen } from "./lobbyScreen.js";
 import { lobbyKey } from "./lobbyKeys.js";
-import { botControls } from "./lobbyModel.js";
+import { betSecondsLeft, botControls } from "./lobbyModel.js";
 import { COUNTDOWN_SECONDS, secondsLeft } from "./countdown.js";
 import { loadSkin, saveSkin } from "./skin.js";
 import { resolveServerUrl } from "./serverUrl.js";
@@ -174,8 +174,10 @@ let match: OnlineMatch | null = null;
 let shopItems: readonly string[] = [];
 /** Latest lobby roster: it maps our session id to the warlock seat (colour) the server gives us at `start`. */
 let lobbyPlayers: { id: number; color?: number }[] = [];
+/** When the latest lobby message arrived: the quick-play betting countdown runs from here. */
+let lobbyReceivedAt = 0;
 function onServerMessage(msg: ServerMessage): void {
-  if (msg.type === "lobby") lobbyPlayers = msg.players;
+  if (msg.type === "lobby") { lobbyPlayers = msg.players; lobbyReceivedAt = performance.now(); }
   else if (msg.type === "start") { shopScreen.modes = {}; const id = session?.flow.playerId; if (id != null) match = new OnlineMatch(msg, warlockIdFor(id, lobbyPlayers), shopItems); }
   else if (msg.type === "snap") match?.onSnap(msg, performance.now());
   else if (msg.type === "events" && match) { fx.events(match.game, msg.events); playSfx(msg.events); }
@@ -489,7 +491,9 @@ function render(t: number): void {
       shopScreen.draw(screen, COLS, ROWS);
     } else if (lobby && f?.state.kind === "lobby") {
       lobby.draw(screen, COLS, ROWS);
-      screen.put(2, ROWS - 3, `ROOM ${f.state.code}   ${f.state.players.length} in lobby, ${f.state.bots} bot${f.state.bots === 1 ? "" : "s"}   ${f.state.isHost ? "[+/-] bots  [S] start" : "waiting for the host"}   [ESC] leave`, "#e8dccc");
+      const hint = f.state.betMs !== undefined ? `match starts in ${betSecondsLeft(f.state.betMs, lobbyReceivedAt, performance.now())}s, place your bet`
+        : f.state.isHost ? "[+/-] bots  [S] start" : "waiting for the host";
+      screen.put(2, ROWS - 3, `ROOM ${f.state.code}   ${f.state.players.length} in lobby, ${f.state.bots} bot${f.state.bots === 1 ? "" : "s"}   ${hint}   [ESC] leave`, "#e8dccc");
       if (lines && lines.length) screen.put(2, ROWS - 2, lines.join(" "), "#8a7a70");
     } else if (f?.state.kind === "ended") {
       const result = buildResult(f.state.winner, f.locked.players, f.locked.bets, f.playerId, lobbyPlayers);
