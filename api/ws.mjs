@@ -22449,6 +22449,12 @@ class Hub {
         this.deliver(s.room.drain());
         return;
       }
+      case "bet": {
+        if (!s.room) return this.fail(s, "not_in_room", "not in a room");
+        s.room.bet(s.id, m.amountLamports);
+        this.deliver(s.room.drain());
+        return;
+      }
       case "input": {
         s.room?.queueInput(s.id, m.seq, {
           ...m.move ? { move: m.move } : {},
