@@ -124,20 +124,53 @@ describe("Hub abuse limits", () => {
     expect(hub.playerCount).toBe(1);
   });
 
-  it("closes an idle lobby after 10 minutes of silence", () => {
+  const lobby = () => {
     const { hub, client } = setup({ emptyRoomMs: 10 ** 9 });
     hub.advance(0);
     const a = client({}, "ann");
     a.say({ type: "create" });
-    hub.advance(9 * 60_000 + 59_000);
+    return { hub, a };
+  };
+
+  it("closes a lobby that only receives pings after idleLobbyMs", () => {
+    const { hub, a } = lobby();
+    for (let t = 60_000; t < DEFAULT_LIMITS.idleLobbyMs; t += 60_000) {
+      hub.advance(t);
+      a.say({ type: "ping", t });
+    }
+    hub.advance(DEFAULT_LIMITS.idleLobbyMs - 1);
+    a.say({ type: "ping", t: 1 });
     expect(hub.roomCount).toBe(1);
-    a.say({ type: "ping", t: 1 }); // activity in the room resets the clock
-    hub.advance(10 * 60_000 + 58_000);
-    expect(hub.roomCount).toBe(1);
-    hub.advance(19 * 60_000 + 59_000);
+    hub.advance(DEFAULT_LIMITS.idleLobbyMs);
     expect(hub.roomCount).toBe(0);
     expect(a.errors()).toContain("room_closed");
     expect(a.closed?.code).toBe(1000);
+  });
+
+  it.each<[string, ClientMessage]>([
+    ["setBots", { type: "setBots", count: 1 }],
+    ["bet", { type: "bet", amountLamports: "100000000" }],
+  ])("resets the idle-lobby clock on %s", (_name, action) => {
+    const { hub, a } = lobby();
+    hub.advance(9 * 60_000);
+    a.say(action);
+    expect(a.errors()).toEqual([]);
+    hub.advance(19 * 60_000 - 1);
+    expect(hub.roomCount).toBe(1);
+    hub.advance(19 * 60_000);
+    expect(hub.roomCount).toBe(0);
+  });
+
+  it.each([
+    ["an undecodable", "not json", "not_json"],
+    ["an oversized", "x".repeat(DEFAULT_LIMITS.maxMsgBytes + 1), "too_large"],
+  ])("does not reset the idle-lobby clock on %s message", (_name, text, code) => {
+    const { hub, a } = lobby();
+    hub.advance(9 * 60_000);
+    a.say(text);
+    expect(a.errors()).toEqual([code]);
+    hub.advance(10 * 60_000);
+    expect(hub.roomCount).toBe(0);
   });
 
   it("closes a started room with no humans once the empty-room timeout passes", () => {

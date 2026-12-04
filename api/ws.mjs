@@ -22273,7 +22273,7 @@ class Hub {
   clockSeen = false;
   limits;
   ips;
-  /** Last time a member did something in each room; used for idle lobbies. */
+  /** Last time a member sent a valid non-ping message in each room; used for idle lobbies. */
   activity = /* @__PURE__ */ new Map();
   /** When a room last lost its final connected human. */
   emptySince = /* @__PURE__ */ new Map();
@@ -22417,12 +22417,12 @@ class Hub {
       this.fail(s, "too_large", "message exceeds the size limit");
       return;
     }
-    if (s.room) this.activity.set(s.room, this.lastNow);
     const d = decode(text);
     if (!d.ok) {
       this.fail(s, d.error.code, d.error.message);
       return;
     }
+    if (s.room && d.msg.type !== "ping") this.activity.set(s.room, this.lastNow);
     this.handle(s, d.msg);
   }
   handle(s, m) {
