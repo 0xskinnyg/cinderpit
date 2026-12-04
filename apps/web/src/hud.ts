@@ -153,6 +153,9 @@ const ERRORS: Record<string, string> = {
   bad_code: "That is not a valid room code.",
   steam_unavailable: "Steam is not available.",
   unknown_lobby: "That Steam lobby could not be joined.",
+  unknown_room: "That room no longer exists.",
+  room_unavailable: "That room is full or has already started.",
+  seat_lost: "Connection lost: your seat in the match is gone.",
   bad_server_url: "The server address is not valid.",
   no_server_configured: "ONLINE SERVER NOT CONFIGURED",
 };

@@ -208,3 +208,74 @@ describe("onlineFlow shop", () => {
     expect(reduce(initialFlow(), { type: "setBots", count: 1 }).send).toEqual([]);
   });
 });
+
+describe("onlineFlow reconnect welcome", () => {
+  const welcome = (id: number) => msg({ type: "welcome", id, token: "t" });
+  const created = () => run(initialFlow(), { type: "action", action: "create" }, welcome(1), msg(lobby(1))).flow;
+  const quick = () => run(initialFlow(), { type: "action", action: "quickplay" }, welcome(1), msg({ ...lobby(1), betMs: 10_000 } as ServerMessage)).flow;
+  const dropped = (f: Flow) => run(f, { type: "status", status: "reconnecting" }, { type: "status", status: "open" }).flow;
+  const entries = [{ playerId: 1, color: 0, amountLamports: "100000000", shareBps: 10000 }];
+
+  it("sends the intent again while still connecting", () => {
+    const cases: [FlowEvent, object][] = [
+      [{ type: "action", action: "quickplay" }, { type: "quickplay" }],
+      [{ type: "action", action: "create" }, { type: "create" }],
+      [{ type: "join", code: "ABCDE" }, { type: "join", code: "ABCDE" }],
+    ];
+    for (const [ev, sent] of cases) {
+      const first = run(initialFlow(), ev, welcome(1));
+      const again = reduce(dropped(first.flow), welcome(2));
+      expect(again.send).toEqual([sent]);
+      expect(again.flow.state.kind).toBe("connecting");
+      expect(again.flow.playerId).toBe(2);
+    }
+  });
+  it("rejoins a host-made lobby by code, clears bets and takes the next lobby message", () => {
+    const f = run(created(), msg({ type: "bets", entries, poolLamports: "100000000" })).flow;
+    const r = reduce(dropped(f), welcome(7));
+    expect(r.send).toEqual([{ type: "join", code: "ABCD" }]);
+    expect(r.close).toBe(false);
+    expect(r.flow.state).toMatchObject({ kind: "lobby", code: "ABCD", bets: { entries: [], poolLamports: "0" } });
+    expect(reduce(r.flow, msg(lobby(7))).flow.state).toMatchObject({ kind: "lobby", host: 7, isHost: true });
+    expect(reduce(r.flow, msg(lobby(2))).flow.state).toMatchObject({ kind: "lobby", host: 2, isHost: false });
+  });
+  it("returns to the menu when the rejoin is refused", () => {
+    for (const code of ["unknown_room", "room_unavailable"]) {
+      const r = run(dropped(created()), welcome(7), msg({ type: "error", code, message: "no" }));
+      expect(r.flow.state).toEqual({ kind: "menu", error: code });
+      expect(r.close).toBe(true);
+    }
+  });
+  it("queues again from a quick play lobby and takes the next lobby message", () => {
+    const r = reduce(dropped(quick()), welcome(7));
+    expect(r.send).toEqual([{ type: "quickplay" }]);
+    expect(r.flow.state).toEqual({ kind: "connecting", intent: { type: "quickplay" } });
+    const l = reduce(r.flow, msg({ ...lobby(7), betMs: 8_000 } as ServerMessage));
+    expect(l.flow.state).toMatchObject({ kind: "lobby", betMs: 8_000, isHost: false });
+  });
+
+  const inMatch = (): [string, Flow][] => {
+    const countdown = run(created(), msg(start)).flow;
+    const playing = run(countdown, { type: "action", action: "countdownDone" }).flow;
+    const shop = run(playing, msg({ type: "shop", gold: 5, items: [], secondsLeft: 10 })).flow;
+    return [["countdown", countdown], ["playing", playing], ["shop", shop]];
+  };
+  it("leaves with seat_lost when a match welcome has a different id", () => {
+    for (const [kind, f] of inMatch()) {
+      expect(f.state.kind).toBe(kind);
+      const r = reduce(dropped(f), welcome(7));
+      expect(r.flow.state).toEqual({ kind: "menu", error: "seat_lost" });
+      expect(r.close).toBe(true);
+      expect(r.send).toEqual([]);
+    }
+  });
+  it("keeps the match when the same id resumes", () => {
+    for (const [kind, f] of inMatch()) {
+      const r = reduce(dropped(f), welcome(1));
+      expect(r.flow.state).toEqual(f.state);
+      expect(r.flow.state.kind).toBe(kind);
+      expect(r.close).toBe(false);
+      expect(r.send).toEqual([]);
+    }
+  });
+});
