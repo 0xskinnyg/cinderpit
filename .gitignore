@@ -4,3 +4,4 @@ dist
 *.bundle
 apps/chain/target
 *-keypair.json
+.DS_Store
