@@ -204,6 +204,9 @@ export class Room {
   /** Sum of all bets in lamports. */
   get pool(): bigint { return this.members.reduce((s, m) => s + (m.bet ?? 0n), 0n); }
 
+  /** True when the lobby has players and every one of them has placed a bet. */
+  get allBet(): boolean { return this.members.length > 0 && this.members.every((m) => m.bet !== null); }
+
   private broadcastBets(): void {
     const msg: ServerMessage = { type: "bets", entries: this.betEntries(), poolLamports: this.pool.toString() };
     for (const m of this.members) this.send(m.id, msg);

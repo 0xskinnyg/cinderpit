@@ -314,6 +314,17 @@ describe("Hub", () => {
       expect(b.of("bets").at(-1)!.poolLamports).toBe("500000000");
     });
 
+    it("starts early once every human has bet, and not while one has not", () => {
+      const { hub, a, b } = grouped();
+      a.say({ type: "bet", amountLamports: "500000000" });
+      hub.advance(9000);
+      for (const s of [a, b]) expect(s.of("start")).toHaveLength(0);
+      b.say({ type: "bet", amountLamports: "500000000" });
+      hub.advance(9500);
+      for (const s of [a, b]) expect(s.of("start")).toHaveLength(1);
+      expect(a.of("start")[0]!.players.filter((p) => p.bot)).toHaveLength(2);
+    });
+
     it("takes the window length from the options", () => {
       const { hub, a } = grouped(500);
       hub.advance(8499);
