@@ -13,3 +13,4 @@ export * from "./metrics.js";
 export * from "./log.js";
 export * from "./loadStats.js";
 export * from "./signals.js";
+export * from "./web3Settler.js";
