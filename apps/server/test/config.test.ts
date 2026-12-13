@@ -46,4 +46,20 @@ describe("parseConfig", () => {
       /Invalid server configuration:[\s\S]*PORT: PORT must be between 0 and 65535[\s\S]*MAX_ROOMS: MAX_ROOMS must be a positive integer/,
     );
   });
+  it("leaves chain unset when neither chain variable is set", () => {
+    expect(parseConfig({}).chain).toBeUndefined();
+  });
+  it("parses the chain pair", () => {
+    expect(parseConfig({ SOLANA_RPC_URL: "http://127.0.0.1:8899", AUTHORITY_KEY: "k" }).chain).toEqual({
+      rpcUrl: "http://127.0.0.1:8899",
+      authorityKey: "k",
+    });
+  });
+  it.each([{ SOLANA_RPC_URL: "http://127.0.0.1:8899" }, { AUTHORITY_KEY: "k" }])("rejects a half-set chain pair %j", (env) => {
+    expect(() => parseConfig(env)).toThrow(/must be set together or not at all/);
+  });
+  it.each(["SOLANA_RPC_URL", "AUTHORITY_KEY"])("rejects a blank %s", (k) => {
+    const env = { SOLANA_RPC_URL: "u", AUTHORITY_KEY: "k", [k]: "  " };
+    expect(() => parseConfig(env)).toThrow(new RegExp(k));
+  });
 });
