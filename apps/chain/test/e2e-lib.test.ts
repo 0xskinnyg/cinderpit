@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   balanceReader,
+  buildMatchStepDeps,
   checkPayout,
   expectedWinnerDelta,
   playWagerMatch,
@@ -326,5 +327,60 @@ describe("waitForHealth", () => {
     await expect(
       waitForHealth(async () => { throw new Error("refused"); }, "http://x", async () => {}, 3),
     ).rejects.toThrow("server did not become healthy at http://x");
+  });
+});
+
+describe("buildMatchStepDeps", () => {
+  it("plays through playWagerMatch with bots made for the players, and the payout check runs", async () => {
+    const f = wagerFakes();
+    const made: string[][] = [];
+    const bal = new Map<string, bigint>([["A", 1_000n], ["B", 1_000n]]);
+    const d = buildMatchStepDeps({
+      startServer: async () => ({ stop: async () => {} }),
+      makeBots: (players) => {
+        made.push(players);
+        return f.deps.bots;
+      },
+      wager: { release: f.deps.release, confirmSettlement: async (w) => { await f.deps.confirmSettlement(w); bal.set(w, 1_000n + 1_950_000n); }, setTimer: f.deps.setTimer, timeoutMs: 5000 },
+      getBalance: async (a) => bal.get(a) ?? null,
+      stake: 1_000_000n,
+      players: ["A", "B"],
+      feeBps: 250n,
+    });
+    expect(await runMatchStep(d)).toEqual({ ok: true, message: "winner A balance rose by 1950000" });
+    expect(made).toEqual([["A", "B"]]);
+  });
+
+  it("fails with the mismatch when the winner is paid the wrong amount", async () => {
+    const f = wagerFakes();
+    const bal = new Map<string, bigint>([["A", 1_000n], ["B", 1_000n]]);
+    const d = buildMatchStepDeps({
+      startServer: async () => ({ stop: async () => {} }),
+      makeBots: () => f.deps.bots,
+      wager: { ...f.deps, confirmSettlement: async (w) => { bal.set(w, 1_000n + 1_000n); } },
+      getBalance: async (a) => bal.get(a) ?? null,
+      stake: 1_000_000n,
+      players: ["A", "B"],
+      feeBps: 250n,
+    });
+    const r = await runMatchStep(d);
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain("expected 1950000");
+  });
+
+  it("fails when a balance is missing", async () => {
+    const f = wagerFakes();
+    const d = buildMatchStepDeps({
+      startServer: async () => ({ stop: async () => {} }),
+      makeBots: () => f.deps.bots,
+      wager: f.deps,
+      getBalance: async () => null,
+      stake: 1_000_000n,
+      players: ["A", "B"],
+      feeBps: 250n,
+    });
+    const r = await runMatchStep(d);
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain("balance missing");
   });
 });

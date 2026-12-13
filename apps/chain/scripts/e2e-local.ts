@@ -13,6 +13,7 @@ import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import {
   RPC_URL,
   balanceReader,
+  buildMatchStepDeps,
   prepareLocalnet,
   requireLocalnet,
   runMatchStep,
@@ -91,20 +92,32 @@ async function main(): Promise<void> {
     console.log("validator up, program loaded, wallets funded");
     const [, playerA, playerB] = wallets.map((w) => w.publicKey.toBase58()) as [string, string, string];
     const connection = new Connection(RPC_URL, "confirmed");
-    const r = await runMatchStep({
-      startServer,
-      playMatch: async () => {
-        // The server has no real on-chain Settler and no wager wiring in main.ts yet, so there is nothing to play.
-        throw new Error("match step not implemented: playMatch needs the on-chain Settler and wager rooms in the server");
-      },
-      getBalance: balanceReader({
-        getBalance: (a) => connection.getBalance(new PublicKey(a)),
-        accountExists: async (a) => (await connection.getAccountInfo(new PublicKey(a))) !== null,
+    const notImplemented = (): never => {
+      // The server has no wager messages in its protocol and no wager rooms in the Hub yet, so there are no real bots.
+      throw new Error("match step not implemented: the server cannot host a wagered match over WebSocket yet");
+    };
+    const r = await runMatchStep(
+      buildMatchStepDeps({
+        startServer,
+        makeBots: notImplemented,
+        wager: {
+          release: notImplemented,
+          confirmSettlement: notImplemented,
+          setTimer: (fn, ms) => {
+            const h = setTimeout(fn, ms);
+            return () => clearTimeout(h);
+          },
+          timeoutMs: 60_000,
+        },
+        getBalance: balanceReader({
+          getBalance: (a) => connection.getBalance(new PublicKey(a)),
+          accountExists: async (a) => (await connection.getAccountInfo(new PublicKey(a))) !== null,
+        }),
+        stake: 100_000_000n,
+        players: [playerA, playerB],
+        feeBps: 250n,
       }),
-      stake: 100_000_000n,
-      players: [playerA, playerB],
-      feeBps: 250n,
-    });
+    );
     if (r.ok) console.log(`PASS: ${r.message}`);
     else {
       console.error(`FAIL: ${r.message}`);

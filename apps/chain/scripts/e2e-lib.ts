@@ -218,6 +218,31 @@ export async function playWagerMatch(d: WagerMatchDeps, onJoined: () => Promise<
   }
 }
 
+/** What the live wiring supplies; every item is real I/O in the script and a fake in tests. */
+export interface MatchStepParts {
+  startServer(): Promise<Background>;
+  /** Builds one bot client per player address. Called once per match, after the server is up. */
+  makeBots(players: string[]): MatchBot[];
+  /** The rest of `WagerMatchDeps` (release, settlement confirmation, timers, timeout). */
+  wager: Omit<WagerMatchDeps, "bots">;
+  getBalance(address: string): Promise<bigint | null>;
+  stake: bigint;
+  players: string[];
+  feeBps: bigint;
+}
+
+/** Builds the `MatchStepDeps` for `runMatchStep`: the match is driven by `playWagerMatch` with bots from `makeBots`. */
+export function buildMatchStepDeps(p: MatchStepParts): MatchStepDeps {
+  return {
+    startServer: p.startServer,
+    playMatch: (onJoined) => playWagerMatch({ ...p.wager, bots: p.makeBots(p.players) }, onJoined),
+    getBalance: p.getBalance,
+    stake: p.stake,
+    players: p.players,
+    feeBps: p.feeBps,
+  };
+}
+
 /** The one RPC call the balance reader needs; `Connection.getBalance` fits it. */
 export interface BalanceClient {
   getBalance(address: string): Promise<number>;
