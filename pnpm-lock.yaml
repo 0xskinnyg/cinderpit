@@ -70,6 +70,9 @@ importers:
       '@cinderpit/sim':
         specifier: workspace:*
         version: link:../../packages/sim
+      '@solana/web3.js':
+        specifier: ^1.98.0
+        version: 1.99.0(bufferutil@4.2.0)(encoding@0.1.14)(typescript@5.9.3)(utf-8-validate@6.1.0)
       tsx:
         specifier: ^4.8.1
         version: 4.23.15
