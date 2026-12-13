@@ -1,15 +1,18 @@
+import { BET_PRESET_LAMPORTS } from "@cinderpit/protocol";
 import { describe, expect, it } from "vitest";
 import {
   balanceReader,
   buildMatchStepDeps,
   checkPayout,
   expectedWinnerDelta,
+  makeWebSocketBots,
   notImplemented,
   playWagerMatch,
   prepareLocalnet,
   requireLocalnet,
   runMatchStep,
   waitForHealth,
+  type BotSocket,
   type MatchBot,
   type MatchStepDeps,
   type Runner,
@@ -403,5 +406,137 @@ describe("notImplemented match parts", () => {
     expect(r.ok).toBe(false);
     expect(r.message).toContain("match step not implemented: no wager rooms");
     expect(log).toEqual(["stop"]);
+  });
+});
+
+const BET = BET_PRESET_LAMPORTS[0];
+
+/** A fake Hub: answers hello, quickplay and bet like the real one, and ends the match once both have bet. */
+function fakeHub(opts: { silent?: boolean; winnerId?: number } = {}) {
+  const sent: Array<{ who: number; msg: Record<string, unknown> }> = [];
+  const sockets: Array<BotSocket & { closed: boolean; reply(m: object): void }> = [];
+  const timers: Array<{ fn: () => void; ms: number; live: boolean }> = [];
+  const bets: Array<{ playerId: number; color: number; amountLamports: string; shareBps: number }> = [];
+  const names: string[] = [];
+  const openSocket = (): BotSocket => {
+    const who = sockets.length;
+    const sock = {
+      closed: false,
+      onopen: null as (() => void) | null,
+      onmessage: null as ((t: string) => void) | null,
+      onclose: null as (() => void) | null,
+      reply(m: object) { sock.onmessage?.(JSON.stringify(m)); },
+      close() { sock.closed = true; },
+      send(text: string) {
+        const msg = JSON.parse(text) as Record<string, unknown>;
+        sent.push({ who, msg });
+        if (opts.silent) return;
+        if (msg.type === "hello") {
+          names[who] = msg.name as string;
+          sock.reply({ type: "welcome", id: who + 1, token: "t" });
+        } else if (msg.type === "quickplay") {
+          sock.reply({ type: "lobby", code: "Q", players: [], host: 1, bots: 0 });
+        } else if (msg.type === "bet") {
+          bets.push({ playerId: who + 1, color: who, amountLamports: msg.amountLamports as string, shareBps: 5000 });
+          if (bets.length === 2) {
+            for (const s of sockets) {
+              s.reply({ type: "bets", entries: bets, poolLamports: "200000000" });
+              s.reply({ type: "start", seed: 1, cfg: {}, players: names.map((name, i) => ({ id: i + 1, name })) });
+              s.reply({ type: "end", winner: opts.winnerId ?? 1 });
+            }
+          }
+        }
+      },
+    };
+    sockets.push(sock);
+    queueMicrotask(() => sock.onopen?.());
+    return sock;
+  };
+  const setTimer = (fn: () => void, ms: number) => {
+    const t = { fn, ms, live: true };
+    timers.push(t);
+    return () => { t.live = false; };
+  };
+  return { sent, sockets, timers, openSocket, setTimer };
+}
+
+describe("makeWebSocketBots", () => {
+  it("refuses a bet that is not a preset", () => {
+    const h = fakeHub();
+    expect(() => makeWebSocketBots({ openSocket: h.openSocket, setTimer: h.setTimer, waitMs: 1000, betLamports: "123" })).toThrow(/not a preset/);
+  });
+
+  function build(h: ReturnType<typeof fakeHub>, bal: Map<string, bigint>, payout: bigint) {
+    const makeBots = makeWebSocketBots({ openSocket: h.openSocket, setTimer: h.setTimer, waitMs: 1000, betLamports: BET });
+    return buildMatchStepDeps({
+      startServer: async () => ({ stop: async () => {} }),
+      makeBots,
+      wager: {
+        release: async () => {},
+        confirmSettlement: async (w) => { bal.set(w, (bal.get(w) ?? 0n) + payout); },
+        setTimer: h.setTimer,
+        timeoutMs: 5000,
+      },
+      getBalance: async (a) => bal.get(a) ?? null,
+      stake: 1_000_000n,
+      players: ["A", "B"],
+      feeBps: 250n,
+    });
+  }
+
+  it("joins with preset bets, and a matching payout passes", async () => {
+    const h = fakeHub();
+    const bal = new Map<string, bigint>([["A", 5_000n], ["B", 5_000n]]);
+    const r = await runMatchStep(build(h, bal, 1_950_000n));
+    expect(r).toEqual({ ok: true, message: "winner A balance rose by 1950000" });
+    expect(h.sent.filter((s) => s.msg.type === "hello").map((s) => s.msg.name)).toEqual(["A", "B"]);
+    expect(h.sent.filter((s) => s.msg.type === "bet").map((s) => s.msg.amountLamports)).toEqual([BET, BET]);
+    expect(h.sockets.every((s) => s.closed)).toBe(true);
+  });
+
+  it("fails on a wrong winner delta and names it", async () => {
+    const h = fakeHub();
+    const bal = new Map<string, bigint>([["A", 5_000n], ["B", 5_000n]]);
+    const r = await runMatchStep(build(h, bal, 1_900_000n));
+    expect(r).toEqual({ ok: false, message: "winner balance rose by 1900000, expected 1950000" });
+  });
+
+  it("fails when a balance is missing", async () => {
+    const h = fakeHub();
+    const bal = new Map<string, bigint>([["A", 5_000n]]);
+    const r = await runMatchStep(build(h, bal, 1_950_000n));
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain("balance missing for B");
+  });
+
+  it("fails when the winner id is not in the roster", async () => {
+    const h = fakeHub({ winnerId: 9 });
+    const bal = new Map<string, bigint>([["A", 5_000n], ["B", 5_000n]]);
+    const r = await runMatchStep(build(h, bal, 1_950_000n));
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain("winner id 9 is not in the start roster");
+  });
+
+  it("times out when the server never answers, and closes the sockets", async () => {
+    const h = fakeHub({ silent: true });
+    const bal = new Map<string, bigint>([["A", 5_000n], ["B", 5_000n]]);
+    const p = runMatchStep(build(h, bal, 0n));
+    await new Promise((r) => setTimeout(r, 0));
+    for (const t of h.timers) if (t.live && t.ms === 1000) t.fn();
+    const r = await p;
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/no welcome within 1000 ms/);
+    expect(h.sockets.every((s) => s.closed)).toBe(true);
+  });
+
+  it("fails when the socket closes mid match", async () => {
+    const h = fakeHub({ silent: true });
+    const bal = new Map<string, bigint>([["A", 5_000n], ["B", 5_000n]]);
+    const p = runMatchStep(build(h, bal, 0n));
+    await new Promise((r) => setTimeout(r, 0));
+    h.sockets[0]!.onclose?.();
+    const r = await p;
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain("closed");
   });
 });

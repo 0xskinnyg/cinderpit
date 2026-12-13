@@ -1,4 +1,6 @@
 import { parseCluster, potAndFee } from "@cinderpit/chain";
+import { BET_PRESET_LAMPORTS, decode, encode } from "@cinderpit/protocol";
+import type { ClientMessage, ServerMessage } from "@cinderpit/protocol";
 
 /** Program id declared in Anchor.toml `[programs.localnet]`. */
 export const PROGRAM_ID = "DQwaCiVHkaWMc9uiBgPE7f9nkmb3zkfEjVfwVmnj3Sx2";
@@ -240,6 +242,135 @@ export function buildMatchStepDeps(p: MatchStepParts): MatchStepDeps {
     stake: p.stake,
     players: p.players,
     feeBps: p.feeBps,
+  };
+}
+
+/** The WebSocket surface a bot needs; `ws` fits it, and tests use a fake. */
+export interface BotSocket {
+  send(text: string): void;
+  close(): void;
+  onopen: (() => void) | null;
+  onmessage: ((text: string) => void) | null;
+  onclose: (() => void) | null;
+}
+
+export interface BotFactoryDeps {
+  /** Opens a fresh connection to the loopback server. */
+  openSocket(): BotSocket;
+  /** Schedules `fn` after `ms` and returns a cancel function. */
+  setTimer(fn: () => void, ms: number): () => void;
+  /** Limit for each single wait (connect, welcome, lobby, bets, end). */
+  waitMs: number;
+  /** One of `BET_PRESET_LAMPORTS`: the decoder rejects any other amount. */
+  betLamports: string;
+}
+
+/**
+ * Builds a `makeBots` for `buildMatchStepDeps`: one bot per player, speaking the real protocol over the
+ * injected socket (hello, quickplay, bet, then watch `bets`, `start` and `end`). The player address is sent as the bot's
+ * name, so the winning player id in `end` maps back to an address through `start.players`.
+ * Note: the Hub has no wager rooms yet, so "deposit confirmed" here means the server's `bets` message lists the bet,
+ * not an on-chain deposit.
+ */
+export function makeWebSocketBots(d: BotFactoryDeps): (players: string[]) => MatchBot[] {
+  if (!(BET_PRESET_LAMPORTS as readonly string[]).includes(d.betLamports)) {
+    throw new Error(`bet ${d.betLamports} is not a preset amount`);
+  }
+  return (players) => players.map((address) => makeSocketBot(address, d));
+}
+
+function makeSocketBot(address: string, d: BotFactoryDeps): MatchBot {
+  const socket = d.openSocket();
+  const seen: ServerMessage[] = [];
+  const waiters: Array<() => void> = [];
+  let failure: Error | undefined;
+  let closed = false;
+  const wake = (): void => waiters.splice(0).forEach((w) => w());
+  const fail = (e: Error): void => {
+    failure ??= e;
+    wake();
+  };
+  socket.onmessage = (text) => {
+    const m = decode(text);
+    if (!m.ok) return; // undecodable server text is ignored, like NetClient
+    seen.push(m.msg as ServerMessage);
+    wake();
+  };
+  socket.onclose = () => fail(new Error(`socket of ${address} closed`));
+  let opened = false;
+  socket.onopen = () => {
+    opened = true;
+    wake();
+  };
+
+  /** Resolves with the first message (past or future) the picker accepts. */
+  const waitFor = <T>(label: string, pick: (m: ServerMessage) => T | undefined): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      let cancel: (() => void) | undefined;
+      const check = (): void => {
+        if (failure) return done(() => reject(failure));
+        for (const m of seen) {
+          const v = pick(m);
+          if (v !== undefined) return done(() => resolve(v));
+        }
+        waiters.push(check);
+      };
+      const done = (f: () => void): void => {
+        cancel?.();
+        f();
+      };
+      cancel = d.setTimer(() => {
+        const i = waiters.indexOf(check);
+        if (i >= 0) waiters.splice(i, 1);
+        reject(new Error(`${address}: no ${label} within ${d.waitMs} ms`));
+      }, d.waitMs);
+      check();
+    });
+  const send = (m: ClientMessage): void => {
+    const e = encode(m);
+    if (!e.ok) throw new Error(`cannot encode ${m.type}: ${e.error.code}`);
+    socket.send(e.text);
+  };
+
+  let id: number | undefined;
+  return {
+    address,
+    async join() {
+      await new Promise<void>((resolve, reject) => {
+        if (opened) return resolve();
+        const cancel = d.setTimer(() => reject(new Error(`${address}: socket did not open within ${d.waitMs} ms`)), d.waitMs);
+        waiters.push(() => {
+          cancel();
+          if (failure) reject(failure);
+          else resolve();
+        });
+      });
+      send({ type: "hello", name: address });
+      id = await waitFor("welcome", (m) => (m.type === "welcome" ? m.id : undefined));
+      send({ type: "quickplay" });
+      await waitFor("lobby", (m) => (m.type === "lobby" ? true : undefined));
+      send({ type: "bet", amountLamports: d.betLamports });
+    },
+    async confirmDeposit() {
+      await waitFor("bets entry", (m) =>
+        m.type === "bets" && m.entries.some((e) => e.playerId === id && e.amountLamports === d.betLamports) ? true : undefined,
+      );
+    },
+    async result() {
+      const players = await waitFor("start", (m) => (m.type === "start" ? m.players : undefined));
+      const winnerId = await waitFor("end", (m) => (m.type === "end" ? m.winner : undefined));
+      const w = players.find((p) => p.id === winnerId);
+      if (!w) throw new Error(`${address}: winner id ${winnerId} is not in the start roster`);
+      return { winner: w.name };
+    },
+    async close() {
+      if (closed) return;
+      closed = true;
+      socket.onmessage = null;
+      socket.onopen = null;
+      socket.onclose = null;
+      socket.close();
+    },
   };
 }
 
