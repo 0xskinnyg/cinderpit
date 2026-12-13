@@ -302,6 +302,18 @@ describe("Hub", () => {
       for (const l of a.of("lobby")) expect(l).not.toHaveProperty("betMs");
     });
 
+    it("accepts a bet just before the deadline and rejects one once the match has started", () => {
+      const { hub, a, b } = grouped();
+      hub.advance(17_999);
+      a.say({ type: "bet", amountLamports: "500000000" });
+      expect(a.of("bets").at(-1)!.poolLamports).toBe("500000000");
+      hub.advance(18_000);
+      expect(b.of("start")).toHaveLength(1);
+      b.say({ type: "bet", amountLamports: "500000000" });
+      expect(b.last()).toMatchObject({ type: "error", code: "bets_locked" });
+      expect(b.of("bets").at(-1)!.poolLamports).toBe("500000000");
+    });
+
     it("takes the window length from the options", () => {
       const { hub, a } = grouped(500);
       hub.advance(8499);
