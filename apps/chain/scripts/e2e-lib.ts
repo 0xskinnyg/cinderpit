@@ -243,6 +243,16 @@ export function buildMatchStepDeps(p: MatchStepParts): MatchStepDeps {
   };
 }
 
+/**
+ * Stand-in for a match-step part that has no real wiring yet. It throws, so `runMatchStep` reports a failure
+ * ("match step not implemented: ...") and the script exits non-zero instead of claiming success.
+ */
+export function notImplemented(reason: string): () => never {
+  return (): never => {
+    throw new Error(`match step not implemented: ${reason}`);
+  };
+}
+
 /** The one RPC call the balance reader needs; `Connection.getBalance` fits it. */
 export interface BalanceClient {
   getBalance(address: string): Promise<number>;

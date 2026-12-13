@@ -14,6 +14,7 @@ import {
   RPC_URL,
   balanceReader,
   buildMatchStepDeps,
+  notImplemented,
   prepareLocalnet,
   requireLocalnet,
   runMatchStep,
@@ -92,17 +93,15 @@ async function main(): Promise<void> {
     console.log("validator up, program loaded, wallets funded");
     const [, playerA, playerB] = wallets.map((w) => w.publicKey.toBase58()) as [string, string, string];
     const connection = new Connection(RPC_URL, "confirmed");
-    const notImplemented = (): never => {
-      // The server has no wager messages in its protocol and no wager rooms in the Hub yet, so there are no real bots.
-      throw new Error("match step not implemented: the server cannot host a wagered match over WebSocket yet");
-    };
+    // The server has no wager messages in its protocol and no wager rooms in the Hub yet, so there are no real bots.
+    const missing = notImplemented("the server cannot host a wagered match over WebSocket yet");
     const r = await runMatchStep(
       buildMatchStepDeps({
         startServer,
-        makeBots: notImplemented,
+        makeBots: missing,
         wager: {
-          release: notImplemented,
-          confirmSettlement: notImplemented,
+          release: missing,
+          confirmSettlement: missing,
           setTimer: (fn, ms) => {
             const h = setTimeout(fn, ms);
             return () => clearTimeout(h);

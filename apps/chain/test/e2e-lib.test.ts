@@ -4,6 +4,7 @@ import {
   buildMatchStepDeps,
   checkPayout,
   expectedWinnerDelta,
+  notImplemented,
   playWagerMatch,
   prepareLocalnet,
   requireLocalnet,
@@ -382,5 +383,25 @@ describe("buildMatchStepDeps", () => {
     const r = await runMatchStep(d);
     expect(r.ok).toBe(false);
     expect(r.message).toContain("balance missing");
+  });
+});
+
+describe("notImplemented match parts", () => {
+  it("fails the match step, names the missing part and stops the server", async () => {
+    const log: string[] = [];
+    const missing = notImplemented("no wager rooms");
+    const d = buildMatchStepDeps({
+      startServer: async () => ({ stop: async () => void log.push("stop") }),
+      makeBots: missing,
+      wager: { release: missing, confirmSettlement: missing, setTimer: () => () => {}, timeoutMs: 1000 },
+      getBalance: async () => 1n,
+      stake: 1_000_000n,
+      players: ["A", "B"],
+      feeBps: 250n,
+    });
+    const r = await runMatchStep(d);
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain("match step not implemented: no wager rooms");
+    expect(log).toEqual(["stop"]);
   });
 });
