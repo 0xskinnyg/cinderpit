@@ -21942,6 +21942,10 @@ class Room {
   get pool() {
     return this.members.reduce((s, m) => s + (m.bet ?? 0n), 0n);
   }
+  /** True when the lobby has players and every one of them has placed a bet. */
+  get allBet() {
+    return this.members.length > 0 && this.members.every((m) => m.bet !== null);
+  }
   broadcastBets() {
     const msg = { type: "bets", entries: this.betEntries(), poolLamports: this.pool.toString() };
     for (const m of this.members) this.send(m.id, msg);
@@ -22340,7 +22344,7 @@ class Hub {
       const startAt = this.quickplayStarts.get(room);
       if (startAt !== void 0) {
         room.setBetMs(startAt - nowMs);
-        if (nowMs >= startAt) this.startQuickplayRoom(room);
+        if (nowMs >= startAt || room.allBet) this.startQuickplayRoom(room);
       }
       this.deliver(room.advance(nowMs));
       if (room.record !== null) {

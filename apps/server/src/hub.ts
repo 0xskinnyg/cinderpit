@@ -133,7 +133,7 @@ export class Hub {
       const startAt = this.quickplayStarts.get(room);
       if (startAt !== undefined) {
         room.setBetMs(startAt - nowMs);
-        if (nowMs >= startAt) this.startQuickplayRoom(room);
+        if (nowMs >= startAt || room.allBet) this.startQuickplayRoom(room);
       }
       this.deliver(room.advance(nowMs));
       if (room.record !== null) {
