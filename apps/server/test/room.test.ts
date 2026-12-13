@@ -171,6 +171,39 @@ describe("Room", () => {
     expect(w[2]!.bot).toBe(true);
   });
 
+  it("a blink survives a later move-only input in the same tick, moves the warlock and starts its cooldown", () => {
+    const r = new Room({ seed: 1, seats: 3 });
+    r.join(1, "a");
+    r.setBots(1, 3); r.start(1);
+    r.advance(0);
+    r.game!.phase = "fight";
+    const w = r.game!.warlocks[0]!;
+    const x0 = w.x, y0 = w.y;
+    r.queueInput(1, 1, { cast: { spell: "blink", x: x0 + 4, y: y0 } });
+    r.queueInput(1, 2, { move: { x: x0, y: y0 } }); // arrives before the tick; must not erase the cast
+    r.advance(TICK_MS + 1);
+    expect(w.x).toBeGreaterThan(x0 + 3);
+    expect(w.cd.blink).toBeGreaterThan(0);
+    // a second blink during the cooldown is rejected
+    const x1 = w.x;
+    r.queueInput(1, 3, { cast: { spell: "blink", x: x1 + 4, y: y0 } });
+    r.advance(2 * TICK_MS + 2);
+    expect(w.x).toBeLessThan(x1 + 1);
+  });
+
+  it("a later cast does not erase an earlier unapplied move", () => {
+    const r = new Room({ seed: 1, seats: 3 });
+    r.join(1, "a");
+    r.setBots(1, 3); r.start(1);
+    r.advance(0);
+    r.game!.phase = "fight";
+    r.queueInput(1, 1, { move: { x: 5, y: 5 } });
+    r.queueInput(1, 2, { cast: { spell: "fireball", x: 1, y: 1 } });
+    r.advance(TICK_MS + 1);
+    expect(r.game!.warlocks[0]!.dest).not.toBeNull();
+    expect(r.game!.warlocks[0]!.cd.fireball).toBeGreaterThan(0);
+  });
+
   it("drops the backlog after a stall: the next tick-length advance runs exactly one tick", () => {
     const r = new Room({ seed: 1 });
     r.join(1, "a"); r.setBots(1, 3); r.start(1);

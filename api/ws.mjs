@@ -22000,7 +22000,14 @@ class Room {
     const m = this.members.find((x) => x.id === playerId);
     if (!m || !this.started) return;
     m.seq = seq;
-    m.pending = input.cast && this.lacksUltimate(m, input.cast.spell) ? { ...input, cast: void 0 } : input;
+    const cast = input.cast && !this.lacksUltimate(m, input.cast.spell) ? input.cast : void 0;
+    const prev = m.pending;
+    const move = input.move ?? prev?.move;
+    const merged = {};
+    if (move) merged.move = move;
+    const c = cast ?? prev?.cast;
+    if (c) merged.cast = c;
+    m.pending = merged;
   }
   /** True when `spell` is an ultimate sold in the shop that this player has not bought. */
   lacksUltimate(m, spell2) {

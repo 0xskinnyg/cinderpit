@@ -274,7 +274,16 @@ export class Room {
     const m = this.members.find((x) => x.id === playerId);
     if (!m || !this.started) return;
     m.seq = seq;
-    m.pending = input.cast && this.lacksUltimate(m, input.cast.spell) ? { ...input, cast: undefined } : input;
+    const cast = input.cast && !this.lacksUltimate(m, input.cast.spell) ? input.cast : undefined;
+    // Several inputs can arrive between two ticks. A later move-only input must not erase an earlier cast
+    // (or move) that no tick has applied yet, or the cast is lost and its cooldown never starts.
+    const prev = m.pending;
+    const move = input.move ?? prev?.move;
+    const merged: Input = {};
+    if (move) merged.move = move;
+    const c = cast ?? prev?.cast;
+    if (c) merged.cast = c;
+    m.pending = merged;
   }
 
   /** True when `spell` is an ultimate sold in the shop that this player has not bought. */
