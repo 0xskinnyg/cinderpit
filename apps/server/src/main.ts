@@ -12,6 +12,8 @@ import { createLogger } from "./log.js";
 import type { Logger } from "./log.js";
 import { routeHttp } from "./http.js";
 import type { StaticReader } from "./static.js";
+import { settlerFromConfig } from "./chainWiring.js";
+import type { Settler } from "./settler.js";
 
 /** Reads files under `root` only; anything resolving outside it (or not a regular file) is absent. */
 export function fsReader(root: string): StaticReader {
@@ -63,12 +65,15 @@ export interface StartOptions {
   onTickMs?: (ms: number) => void;
   /** Monotonic clock in ms used to time ticks. Default performance.now. */
   tickClock?: () => number;
+  /** On-chain settlement for wagered matches; absent means no wagers. `main` builds it from the config. */
+  settler?: Settler;
 }
 
 export interface Running {
   server: Server;
   hub: Hub;
   metrics: Metrics;
+  settler?: Settler;
   port(): number;
   /** Stops everything. `done` is called once the HTTP server has no connections left. */
   close(done?: () => void): void;
@@ -140,6 +145,7 @@ export function buildServer(opts: StartOptions): Built {
   }, TICK_MS);
   return {
     server, hub, metrics,
+    ...(opts.settler ? { settler: opts.settler } : {}),
     stop: () => {
       clearInterval(timer);
       hub.shutdown();
@@ -163,7 +169,7 @@ export function startServer(opts: StartOptions): Promise<Running> {
       const addr = built.server.address();
       const port = typeof addr === "object" && addr ? addr.port : config.port;
       logger.log("listening", { port });
-      ok({ server: built.server, hub: built.hub, metrics: built.metrics, port: () => port, close: built.close });
+      ok({ server: built.server, hub: built.hub, metrics: built.metrics, ...(built.settler ? { settler: built.settler } : {}), port: () => port, close: built.close });
     });
   });
 }
@@ -171,5 +177,6 @@ export function startServer(opts: StartOptions): Promise<Running> {
 /** Entry point: `node --import tsx apps/server/src/main.ts`. Not run on import. */
 export function main(env: Readonly<Record<string, string | undefined>>): Promise<Running> {
   const config = parseConfig(env);
-  return startServer({ config, distDir: env.WEB_DIST_DIR ?? "apps/web/dist" });
+  const settler = settlerFromConfig(config.chain, { nowSec: () => Math.floor(Date.now() / 1000) });
+  return startServer({ config, distDir: env.WEB_DIST_DIR ?? "apps/web/dist", ...(settler ? { settler } : {}) });
 }

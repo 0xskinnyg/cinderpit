@@ -22842,6 +22842,7 @@ function buildServer(opts) {
     server,
     hub,
     metrics,
+    ...opts.settler ? { settler: opts.settler } : {},
     stop: () => {
       clearInterval(timer);
       hub.shutdown();
