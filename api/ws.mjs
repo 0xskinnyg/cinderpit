@@ -3771,7 +3771,12 @@ const EnvSchema = objectType({
   MAX_CONN_PER_IP: positiveInt("MAX_CONN_PER_IP", "10"),
   IDLE_LOBBY_MS: positiveInt("IDLE_LOBBY_MS", "600000"),
   EMPTY_ROOM_MS: positiveInt("EMPTY_ROOM_MS", "60000"),
-  REPLAY_DIR: stringType().trim().min(1, "REPLAY_DIR must not be empty").optional()
+  REPLAY_DIR: stringType().trim().min(1, "REPLAY_DIR must not be empty").optional(),
+  SOLANA_RPC_URL: stringType().trim().min(1, "SOLANA_RPC_URL must not be empty").optional(),
+  AUTHORITY_KEY: stringType().trim().min(1, "AUTHORITY_KEY must not be empty").optional()
+}).refine((e) => e.SOLANA_RPC_URL === void 0 === (e.AUTHORITY_KEY === void 0), {
+  path: ["AUTHORITY_KEY"],
+  message: "SOLANA_RPC_URL and AUTHORITY_KEY must be set together or not at all"
 }).refine((e) => e.MAX_STAKE_LAMPORTS >= e.MIN_STAKE_LAMPORTS, {
   path: ["MAX_STAKE_LAMPORTS"],
   message: "MAX_STAKE_LAMPORTS must be at least MIN_STAKE_LAMPORTS"
@@ -3784,6 +3789,8 @@ function parseConfig(env) {
     MIN_STAKE_LAMPORTS: env.MIN_STAKE_LAMPORTS,
     MAX_STAKE_LAMPORTS: env.MAX_STAKE_LAMPORTS,
     REPLAY_DIR: env.REPLAY_DIR,
+    SOLANA_RPC_URL: env.SOLANA_RPC_URL,
+    AUTHORITY_KEY: env.AUTHORITY_KEY,
     MAX_MSGS_PER_SEC: env.MAX_MSGS_PER_SEC,
     MAX_VIOLATIONS: env.MAX_VIOLATIONS,
     MAX_MSG_BYTES: env.MAX_MSG_BYTES,
@@ -3808,7 +3815,8 @@ function parseConfig(env) {
     maxConnPerIp: r.data.MAX_CONN_PER_IP,
     idleLobbyMs: r.data.IDLE_LOBBY_MS,
     emptyRoomMs: r.data.EMPTY_ROOM_MS,
-    ...r.data.REPLAY_DIR !== void 0 ? { replayDir: r.data.REPLAY_DIR } : {}
+    ...r.data.REPLAY_DIR !== void 0 ? { replayDir: r.data.REPLAY_DIR } : {},
+    ...r.data.SOLANA_RPC_URL !== void 0 && r.data.AUTHORITY_KEY !== void 0 ? { chain: { rpcUrl: r.data.SOLANA_RPC_URL, authorityKey: r.data.AUTHORITY_KEY } } : {}
   };
 }
 function getDefaultExportFromCjs(x) {
